@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "start": "node services/yoroxy/scripts/start-local.mjs",
+    "start": "node services/yoroxy/index.js",
     "start:local": "node services/yoroxy/scripts/start-local.mjs",
     "build": "node services/yoroxy/scripts/build-assets.mjs",
     "install:yoroxy": "npm --prefix services/yoroxy ci --omit=dev"

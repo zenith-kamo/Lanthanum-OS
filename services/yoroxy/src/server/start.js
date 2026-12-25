@@ -56,7 +56,7 @@ export function startServer({ local = false } = {}) {
   let app;
   try {
     app = createServer({
-      siteDir: local ? LANTHANUM_ROOT : null,
+      siteDir: LANTHANUM_ROOT,
       trustedProxy: config.trustedProxy,
       trustedProxySources: config.trustedProxySources,
       local: config.local,
