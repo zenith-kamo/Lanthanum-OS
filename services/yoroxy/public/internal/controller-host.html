@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Yoroxy controller host</title>
+</head>
+<body>
+  <noscript><p>Yoroxy needs JavaScript to run. Enable JavaScript for this site and reload the page.</p></noscript>
+  <!--
+    Hosts the Scramjet controller for the shell. The shell itself may run in
+    an about:blank window, which has no service-worker client of its own, so
+    the controller (which talks to the worker over a MessagePort) lives in
+    this real document instead. The shell reaches it same-origin through
+    window.__yoroxyControllerHost (see container/controller-host.js).
+  -->
+  <script src="/browser/scramjet/scramjet.js"></script>
+  <script src="/browser/scramjet/controller.api.js"></script>
+  <script src="/browser/scramjet/libcurl.js"></script>
+  <script src="/browser/assets/dist/controller-host.js?v=508fcc693d04"></script>
+</body>
+</html>

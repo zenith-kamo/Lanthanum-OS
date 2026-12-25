@@ -1,0 +1,455 @@
+/*
+ * The message tables of the container <-> interface protocol: which messages
+ * exist in each direction and the exact shape of each. The rules that apply
+ * them are in validators.js; the delivery is in ui-channel.js.
+ *
+ *   Y.uiMessages.FROM_UI          interface -> container
+ *   Y.uiMessages.FROM_CONTAINER   container -> interface
+ *
+ * Both documents (container.html and horizon-ui.html) load this file.
+ */
+(function (global) {
+  'use strict';
+
+  var Y = (global.Yoroxy = global.Yoroxy || {});
+  var C = Y.config;
+  var V = Y.validators.V;
+  var ok = Y.validators.ok;
+  var NO = Y.validators.NO;
+  var entry = Y.validators.entry;
+
+  var ID = function (v) { return typeof v === 'string' && /^tab-\d{1,9}$/.test(v) ? ok(v) : NO; };
+  var TOAST_ID = function (v) { return typeof v === 'string' && /^toast-\d{1,9}$/.test(v) ? ok(v) : NO; };
+  var PERMISSION_ID = function (v) { return typeof v === 'string' && /^perm-\d{1,9}$/.test(v) ? ok(v) : NO; };
+
+  /*
+   * A site permission request names the real origin asking (scheme, host and
+   * port exactly as a URL serialises them, nothing else) and the features it
+   * wants. The feature names are every powerful feature the Scramjet
+   * patch intercepts, defined once in common/config.js
+   * (PERMISSION_FEATURES) and read from there; the wording keyed by
+   * these names lives in ui/horizon-ui.js (the prompt) and
+   * pages/settings.js (the grant labels).
+   */
+  var MAX_PERMISSION_ORIGIN = C.MAX_PERMISSION_ORIGIN;
+  var MAX_PERMISSION_FEATURES = C.MAX_PERMISSION_FEATURES;
+  var PERMISSION_FEATURE = V.oneOf(C.PERMISSION_FEATURES);
+  var ORIGIN = function (v) {
+    if (typeof v !== 'string' || v.length > MAX_PERMISSION_ORIGIN) return NO;
+    try {
+      var u = new URL(v);
+      return (u.protocol === 'http:' || u.protocol === 'https:') && u.origin === v ? ok(v) : NO;
+    } catch (err) {
+      return NO;
+    }
+  };
+
+  /*
+   * The detail of a request (config.js Y.permissionDetail): null, or
+   * the canonical detail object for the one feature it names. The
+   * validator here only bounds the shape that crosses the wire - a
+   * plain object of at most the known keys, strings, booleans and
+   * short string lists within the config caps - and the entry check
+   * below runs the one definition over it, so what reaches the
+   * prompt is exactly the detail the container validated.
+   */
+  var DETAIL_KEYS = Y.permissionDetail.keys;
+  var DETAIL_VALUE = function (v) {
+    if (typeof v === 'boolean') return ok(v);
+    if (typeof v === 'string') {
+      return v.length <= MAX_PERMISSION_ORIGIN ? ok(v) : NO;
+    }
+    if (Array.isArray(v)) {
+      if (v.length > C.MAX_PERMISSION_DETAIL_LIST) return NO;
+      for (var i = 0; i < v.length; i++) {
+        if (typeof v[i] !== 'string' ||
+            v[i].length > C.MAX_PERMISSION_DETAIL_ITEM) return NO;
+      }
+      return ok(v.slice());
+    }
+    return NO;
+  };
+  var DETAIL = V.nullable(function (v) {
+    if (!Y.validators.isPlainObject(v)) return NO;
+    var keys = Object.keys(v);
+    if (!keys.length || keys.length > DETAIL_KEYS.length) return NO;
+    var out = {};
+    for (var i = 0; i < keys.length; i++) {
+      if (DETAIL_KEYS.indexOf(keys[i]) === -1) return NO;
+      var r = DETAIL_VALUE(v[keys[i]]);
+      if (!r.ok) return NO;
+      out[keys[i]] = r.value;
+    }
+    return ok(out);
+  });
+
+  /* One request, one decision: the features are a non-empty set, so a
+   * decision (and a permanent grant) covers each of them exactly once.
+   * A detail beside them must be the canonical detail for the one
+   * feature it names, exactly as the container sends it. */
+  var PERMISSION_REQUEST = entry(
+    { id: PERMISSION_ID, origin: ORIGIN, topOrigin: V.nullable(ORIGIN), features: V.list(PERMISSION_FEATURE, MAX_PERMISSION_FEATURES), detail: DETAIL },
+    function (msg) {
+      if (msg.features.length < 1) return false;
+      var seen = Object.create(null);
+      for (var i = 0; i < msg.features.length; i++) {
+        if (seen[msg.features[i]]) return false;
+        seen[msg.features[i]] = true;
+      }
+      var canonical = Y.permissionDetail.normalize(msg.detail, msg.features);
+      return canonical !== undefined &&
+        Y.permissionDetail.key(canonical) ===
+          Y.permissionDetail.key(msg.detail);
+    }
+  );
+
+  /* A tab icon is a data:image/ URL (or none); see config.js
+   * MAX_FAVICON_DATA_URL for the wire limit, the encoded form of the
+   * 64 KiB image cap. The interface drops a larger one rather than
+   * showing it (ui/horizon-ui.js). */
+  var FAVICON = V.nullable(function (v) {
+    return typeof v === 'string' && v.length <= C.MAX_FAVICON_DATA_URL && /^data:image\//i.test(v) ? ok(v) : NO;
+  });
+
+  /*
+   * An icon id is "<high 32 bits in base 36>-<low 32 bits in base 36>" of a
+   * 64-bit hash of the icon data (see container/tab-view.js). The interface
+   * keeps icons in a null-prototype object keyed by this id, and the shape
+   * is pinned down exactly anyway: names such as "__proto__" or
+   * "constructor" must never be usable as a key.
+   */
+  var FAVICON_ID = V.nullable(function (v) {
+    return typeof v === 'string' && /^[a-z0-9]{1,12}-[a-z0-9]{1,12}$/.test(v) ? ok(v) : NO;
+  });
+
+  var TAB_VIEW = V.obj({
+    id: ID,
+    url: V.str(C.MAX_BRIDGE_URL),
+    title: V.str(C.MAX_TAB_TITLE),
+    favicon: FAVICON,
+    faviconId: FAVICON_ID,
+    loading: V.bool,
+    loadState: V.oneOf(['idle', 'loading', 'loaded', 'stopped', 'failed']),
+    canGoBack: V.bool,
+    canGoForward: V.bool,
+    address: V.str(C.MAX_BRIDGE_URL),
+    bookmarked: V.bool,
+    permissionWaiting: V.int(0, 8),
+    pinned: V.bool,
+    muted: V.bool,
+    audible: V.bool,
+    /* the tab's page zoom, exactly one of the shell's levels */
+    zoom: V.oneOf(C.ZOOM_LEVELS)
+  }, function (tab) {
+    /* An icon sent without its id could not be cached or shown. */
+    return tab.favicon === null || tab.faviconId !== null;
+  });
+  var LIBRARY_ITEM = V.obj({
+    url: V.str(C.MAX_BRIDGE_URL),
+    title: V.str(200)
+  });
+  var HISTORY_ITEM = V.obj({
+    id: ID,
+    tabTitle: V.str(200),
+    url: V.str(C.MAX_BRIDGE_URL),
+    title: V.str(200),
+    delta: V.int(-200, 200),
+    current: V.bool
+  });
+  var SEARCH_ENGINE = V.obj({
+    id: V.str(64),
+    name: V.str(C.MAX_ENGINE_NAME),
+    template: V.str(C.MAX_ENGINE_TEMPLATE),
+    builtin: V.bool
+  });
+  var HORIZON_SETTINGS = {
+    theme: V.oneOf(['system', 'light', 'dark']),
+    bookmarksBar: V.bool,
+    bookmarksEnabled: V.bool,
+    searchEngineId: V.str(64),
+    homepage: V.oneOf(['newtab', 'custom']),
+    homepageUrl: V.str(2048),
+    restoreTabs: V.bool,
+    defaultZoom: V.oneOf(C.ZOOM_LEVELS),
+    engines: V.list(SEARCH_ENGINE, 32),
+    historyCount: V.int(0, 20000),
+    bookmarkCount: V.int(0, 200)
+  };
+  var MAX_SETTINGS_TRANSFER = 2 * 1024 * 1024;
+
+  /* A tab list: ids are unique, and the active tab is one of them. */
+  function tabsCheck(msg) {
+    var seen = Object.create(null);
+    for (var i = 0; i < msg.tabs.length; i++) {
+      if (seen[msg.tabs[i].id]) return false;
+      seen[msg.tabs[i].id] = true;
+    }
+    return msg.activeId === null || seen[msg.activeId] === true;
+  }
+
+  var TABS = entry(
+    { tabs: V.list(TAB_VIEW, C.MAX_TABS), activeId: V.nullable(ID),
+      reopenCount: V.int(0, 25) },
+    tabsCheck
+  );
+
+  /*
+   * How long a toast stays, in milliseconds. null means the interface's
+   * default; 0 is accepted as the same thing and normalised to null, so the
+   * value on the wire never has to be read as "expire immediately".
+   */
+  var TIMEOUT = function (v) {
+    if (v === null || v === 0) return ok(null);
+    return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= 1 && v <= C.MAX_TOAST_TIMEOUT_MS
+      ? ok(v)
+      : NO;
+  };
+
+  /* A rectangle in CSS pixels of the container window. */
+  var RECT = V.obj({
+    x: V.num(-100000, 100000),
+    y: V.num(-100000, 100000),
+    w: V.num(0, 100000),
+    h: V.num(0, 100000)
+  });
+
+  var NONE = {};
+
+  var FROM_UI = {
+    /* The token the container put in this document's URL query
+     * when it loaded the interface: it names the document the
+     * container loaded, so a document that replaced it cannot
+     * announce itself as the interface. */
+    'ui:ready': { token: V.str(64) },
+    'ui:geometry': { content: RECT, modal: V.bool },
+    'ui:new': NONE,
+    'ui:activate': { id: ID },
+    'ui:close': { id: ID },
+    /* index is a position in the tab list, so its last valid value is
+     * MAX_TABS - 1, not MAX_TABS */
+    'ui:move': { id: ID, index: V.int(0, C.MAX_TABS - 1) },
+    'ui:context': { id: ID, action: V.oneOf(['reload', 'stop', 'duplicate', 'pin', 'unpin', 'mute', 'unmute', 'close', 'closeOthers', 'closeAfter']) },
+    'ui:back': NONE,
+    'ui:forward': NONE,
+    'ui:reload': NONE,
+    'ui:stop': NONE,
+    'ui:home': NONE,
+    /* Open an internal page (the main menu and the history /
+     * bookmarks / downloads shortcuts), reusing its tab when one is
+     * open. The page and the Settings section are named exactly,
+     * never a free-form address; section is null except for a
+     * Settings sub-page. */
+    'ui:internal': entry(
+      {
+        page: V.oneOf(['history', 'bookmarks', 'downloads', 'settings',
+          'version']),
+        section: V.nullable(V.oneOf(['appearance', 'search', 'content',
+          'shortcuts', 'reset']))
+      },
+      function (msg) {
+        return msg.page === 'settings' || msg.section === null;
+      }
+    ),
+    /* An action on one tab that is not a navigation: bookmark it,
+     * copy its address, make a share link, or open its site
+     * settings. The tab is named by id, never by address. */
+    'ui:action': {
+      id: ID,
+      action: V.oneOf(['bookmark', 'copy', 'share', 'site'])
+    },
+    'ui:reopenClosed': NONE,
+    /* Zoom the active tab's page one level in or out, or back to
+     * 100%. The tab is the active one, never named: the menu, the
+     * address-bar zoom button and the shortcuts all act on the
+     * page in front. */
+    'ui:zoom': { action: V.oneOf(['in', 'out', 'reset']) },
+    /* Find in page on the active tab. open shows the bar (the
+     * container seeds the query from the page selection when there
+     * is one, and answers with the query it searched); search runs
+     * as the user types, preserve keeping the current match's
+     * place across a tab switch back to a bar that stayed open;
+     * next / prev step; close clears the highlights and returns
+     * focus to the page, and carries no query. The tab is the
+     * active one, never named. */
+    'ui:find': entry(
+      {
+        action: V.oneOf(['open', 'search', 'next', 'prev', 'close']),
+        query: V.str(C.MAX_FIND_QUERY),
+        preserve: V.bool
+      },
+      function (msg) {
+        if (msg.action === 'close') {
+          return msg.query === '' && msg.preserve === false;
+        }
+        return msg.action === 'search' || msg.preserve === false;
+      }
+    ),
+    /* The Back / Forward history list: the interface asks, the
+     * container answers with 'ui:historyEntries', and a chosen entry
+     * comes back as a step from the current entry. */
+    'ui:historyMenu': { direction: V.oneOf(['back', 'forward']) },
+    'ui:historyGo': entry(
+      { delta: V.int(-200, 200) },
+      function (msg) { return msg.delta !== 0; }
+    ),
+    'ui:libraryRequest': {
+      page: V.oneOf(['home', 'bookmarks', 'history'])
+    },
+    'ui:historyOpen': {
+      id: ID,
+      delta: V.int(-200, 200)
+    },
+    'ui:bookmarkRemove': {
+      url: V.str(C.MAX_STORED_URL)
+    },
+    'ui:bookmarkClear': NONE,
+    'ui:settingsRequest': NONE,
+    'ui:settingsSave': {
+      theme: V.oneOf(['system', 'light', 'dark']),
+      bookmarksBar: V.bool,
+      bookmarksEnabled: V.bool,
+      searchEngineId: V.str(64),
+      customEngineTemplate: V.str(C.MAX_ENGINE_TEMPLATE),
+      homepage: V.oneOf(['newtab', 'custom']),
+      homepageUrl: V.str(2048),
+      restoreTabs: V.bool,
+      defaultZoom: V.oneOf(C.ZOOM_LEVELS)
+    },
+    'ui:settingsCommand': {
+      action: V.oneOf(['clearHistory', 'clearBookmarks', 'reset'])
+    },
+    'ui:settingsExportRequest': NONE,
+    'ui:settingsImport': {
+      data: V.str(MAX_SETTINGS_TRANSFER)
+    },
+    'ui:submit': { text: V.str(C.MAX_BRIDGE_URL), newTab: V.bool },
+    'ui:toastAction': { id: TOAST_ID },
+    'ui:toastDismiss': { id: TOAST_ID },
+    /* The address-bar text as the user types it, for suggestions.
+     * Only the first 512 characters cross: matching needs no more,
+     * and the typed text is the user's. */
+    'ui:addressInput': { text: V.str(512) },
+    /* The answer to a 'ui:permissionRequest': allow this once, allow and
+     * remember for this origin, block, or dismiss (Escape or a click
+     * outside the prompt: no answer, and no block cooldown). An
+     * allowing answer to a request for several features names the
+     * checked subset in `features`; the features left out are
+     * refused. */
+    'ui:permissionDecision': entry(
+      {
+        id: PERMISSION_ID,
+        decision: V.oneOf(['allow', 'always', 'block', 'dismiss']),
+        features: V.optional(V.list(PERMISSION_FEATURE, MAX_PERMISSION_FEATURES))
+      },
+      function (msg) {
+        if (!msg.features) return true;
+        var seen = Object.create(null);
+        for (var i = 0; i < msg.features.length; i++) {
+          if (seen[msg.features[i]]) return false;
+          seen[msg.features[i]] = true;
+        }
+        return true;
+      }
+    )
+  };
+
+  var FROM_CONTAINER = {
+    'ui:tabs': TABS,
+    'ui:active': TABS,
+    'ui:update': { tab: TAB_VIEW, activeId: V.nullable(ID) },
+    'ui:layout': { layout: V.oneOf(['horizontal', 'vertical']),
+      theme: V.optional(V.oneOf(['system', 'light', 'dark'])) },
+    'ui:toast': { id: TOAST_ID, message: V.str(C.MAX_TOAST_MESSAGE), actionLabel: V.nullable(V.str(C.MAX_TOAST_ACTION_LABEL)), timeout: TIMEOUT,
+      kind: V.oneOf(['info', 'success', 'warning', 'error']) },
+    'ui:focusAddress': NONE,
+    /* The answer to a 'ui:find', and the same report when the page
+     * changes under an open bar (a navigation, a reload, the page
+     * rewriting itself): the tab it belongs to, the query that was
+     * searched (echoed, so a result for older input is never shown
+     * against newer input), the current match and the total, both
+     * within the match cap, capped when the count is a lower
+     * bound, and seeded when the query came from the page
+     * selection on open rather than from the bar. */
+    'ui:findResult': entry(
+      {
+        id: ID,
+        query: V.str(C.MAX_FIND_QUERY),
+        current: V.int(0, C.MAX_FIND_MATCHES),
+        total: V.int(0, C.MAX_FIND_MATCHES),
+        capped: V.bool,
+        seeded: V.bool
+      },
+      function (msg) {
+        return msg.current <= msg.total &&
+          (msg.total > 0 || msg.current === 0);
+      }
+    ),
+    /* Entries around the current one for the Back / Forward list,
+     * nearest first; the current entry is marked and its step is 0.
+     * Labels are addresses without passwords, capped by the
+     * container; they are untrusted text like a tab title. */
+    'ui:historyEntries': {
+      direction: V.oneOf(['back', 'forward']),
+      entries: V.list(V.obj({
+        label: V.str(300),
+        title: V.str(200),
+        delta: V.int(-200, 200),
+        current: V.bool
+      }), 15)
+    },
+    /* Address suggestions for the text of 'ui:addressInput', from
+     * what is already on this device (bookmarks, closed tabs, open
+     * tabs' history): at most eight, each naming where it came
+     * from. The address and title caps are the ones the container
+     * offers suggestions within (container.js suggestionsFor). */
+    'ui:suggestions': {
+      /* The text the list answers, echoed so a list for older input
+       * is never shown against newer input. */
+      text: V.str(512),
+      items: V.list(V.obj({
+        url: V.str(2048),
+        title: V.str(200),
+        source: V.oneOf(['Bookmark', 'Open tab history', 'Closed tab'])
+      }), 8)
+    },
+    'ui:libraryData': {
+      page: V.oneOf(['home', 'bookmarks', 'history']),
+      bookmarks: V.list(LIBRARY_ITEM, 200),
+      recent: V.list(HISTORY_ITEM, 12),
+      history: V.list(HISTORY_ITEM, 200)
+    },
+    'ui:settingsState': HORIZON_SETTINGS,
+    'ui:settingsExportData': {
+      data: V.str(MAX_SETTINGS_TRANSFER)
+    },
+    /*
+     * A shell shortcut pressed while focus was inside a tab's page,
+     * forwarded by the container so it does exactly what the same
+     * shortcut does with focus in the interface (ui/horizon-ui.js):
+     * the Alt-based chords, the Ctrl zoom and find chords and F3
+     * listed there, and the mouse back / forward buttons. index is null for every action except activateAt
+     * (Alt+1..9, where 9 means the last tab).
+     */
+    'ui:shortcut': entry(
+      {
+        action: V.oneOf(['newTab', 'closeActive', 'focusAddress', 'activateAt', 'back',
+          'forward', 'reload', 'home', 'openHistory',
+          'openBookmarks', 'openSettings', 'openDownloads', 'bookmarkPage', 'reopenClosed',
+          'nextTab', 'prevTab', 'zoomIn', 'zoomOut', 'zoomReset',
+          'find', 'findNext', 'findPrev']),
+        index: V.nullable(V.int(1, 9))
+      },
+      function (msg) {
+        return msg.action === 'activateAt'
+          ? msg.index !== null
+          : msg.index === null;
+      }
+    ),
+    'ui:permissionRequest': PERMISSION_REQUEST,
+    /* The requesting tab went away or moved on: withdraw the request. The
+     * interface closes it without sending a decision. */
+    'ui:permissionCancel': { id: PERMISSION_ID }
+  };
+
+  Y.uiMessages = Object.freeze({ FROM_UI: FROM_UI, FROM_CONTAINER: FROM_CONTAINER });
+})(window);

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g id="finder-light-background"><path fill="#F2F2F7" d="M287 0H737C932 0 1024 92 1024 287V737C1024 932 932 1024 737 1024H287C92 1024 0 932 0 737V287C0 92 92 0 287 0Z"/></g>
+  <g id="finder-light-support"><path fill="#1479E8" d="M232 324a52 52 0 0 1 52-52h134c22 0 40 8 54 24l36 40h232a52 52 0 0 1 52 52v252H232Z"/></g>
+  <g id="finder-light-symbol"><rect x="232" y="404" width="560" height="348" rx="56" fill="#3DA5FF"/></g>
+</svg>

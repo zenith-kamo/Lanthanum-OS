@@ -1,0 +1,308 @@
+'use strict';
+/* ウィンドウマネージャー */
+const wins = new Map();
+let wid = 0,
+  zTop = 10,
+  active = null;
+function openApp(id, opt) {
+  const a = apps[id];
+  if (!a || (a.external && a.hidden)) {
+    if (id === 'notes') alert('メモは削除されているか無効です。「設定」→「アプリ」から戻せます。');
+    return;
+  }
+  const ex = [...wins.values()].filter((w) => w.app === id);
+  if (ex.length && !a.multi) {
+    const w = ex[ex.length - 1];
+    restore(w);
+    if (opt && typeof w.openWith === 'function') {
+      try {
+        w.openWith(opt);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    return;
+  }
+  const n = wins.size,
+    w = { id: ++wid, app: id, max: false, min: false, el: el('div', 'win opening') };
+  if (id === 'finder') w.el.classList.add('finder-window');
+  w.el.innerHTML =
+    `<div class="tb"><div class="tl"><i class="r"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></i><i class="y"><svg viewBox="0 0 12 12"><path d="M2.5 6h7"/></svg></i><i class="g"><svg viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7"/></svg></i></div><span class="tt">${a.name}</span></div><div class="body"></div>` +
+    ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
+      .map((d) => `<div class="rz" data-d="${d}"></div>`)
+      .join('');
+  const W = Math.min(a.w || 640, Math.max(1, innerWidth - 8)),
+    H = Math.min(a.h || 440, Math.max(1, innerHeight - 36));
+  Object.assign(w.el.style, {
+    width: W + 'px',
+    height: H + 'px',
+    left: clamp(140 + n * 30, 0, innerWidth - W) + 'px',
+    top: clamp(70 + n * 30, 28, innerHeight - H) + 'px',
+  });
+  $('wins').append(w.el);
+  if (id === 'finder') {
+    setWindowAnimationOrigin(w);
+    // 開いた直後の状態を描画してから遷移を開始する。
+    w.el.getBoundingClientRect();
+  }
+  wins.set(w.id, w);
+  const tb = w.el.querySelector('.tb');
+  w.el.querySelector('.r').onclick = () => close(w);
+  w.el.querySelector('.y').onclick = () => minimize(w);
+  w.el.querySelector('.g').onclick = () => toggleMax(w);
+  let lastTitleTap = 0, lastTouchToggle = 0;
+  tb.ondblclick = (e) => {
+    if (lastTouchToggle && performance.now() - lastTouchToggle < 600) return;
+    if (!e.target.closest('.tl')) toggleMax(w);
+  };
+  w.el.addEventListener('pointerdown', () => focus(w), true);
+  tb.onpointerdown = (e) => {
+    if (e.button !== 0 || e.target.closest('.tl')) return;
+    const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
+    if (w.max && !touch) return;
+    tb.setPointerCapture(e.pointerId);
+    const startX = e.clientX, startY = e.clientY;
+    const ox = e.clientX - w.el.offsetLeft,
+      oy = e.clientY - w.el.offsetTop;
+    let moved = false, snapPreview = null;
+    tb.onpointermove = (m) => {
+      if (!moved && Math.hypot(m.clientX - startX, m.clientY - startY) < (touch ? 10 : 3)) return;
+      moved = true;
+      lastTitleTap = 0;
+      if (w.max) return;
+      w.el.style.left = m.clientX - ox + 'px';
+      w.el.style.top = clamp(m.clientY - oy, 28, innerHeight - 40) + 'px';
+      snapPreview = windowSnapRect(m.clientX, m.clientY);
+      showSnapPreview(snapPreview);
+    };
+    const finishDrag = (m, commit) => {
+      tb.onpointermove = null;
+      tb.onpointerup = null;
+      tb.onpointercancel = null;
+      tb.onlostpointercapture = null;
+      clearSnapPreview();
+      if (commit && touch && !moved) {
+        const now = performance.now();
+        if (lastTitleTap && now - lastTitleTap < 350) {
+          lastTitleTap = 0;
+          lastTouchToggle = now;
+          toggleMax(w);
+        } else lastTitleTap = now;
+      }
+      if (commit && moved && snapPreview) snapWindow(w, snapPreview);
+    };
+    tb.onpointerup = (m) => finishDrag(m, true);
+    tb.onpointercancel = tb.onlostpointercapture = (m) => finishDrag(m, false);
+  };
+  w.el.querySelectorAll('.rz').forEach(
+    (h) =>
+      (h.onpointerdown = (e) => {
+        if (e.button !== 0 || w.max) return;
+        e.stopPropagation();
+        h.setPointerCapture(e.pointerId);
+        const d = h.dataset.d,
+          r = {
+            x: e.clientX,
+            y: e.clientY,
+            l: w.el.offsetLeft,
+            t: w.el.offsetTop,
+            w: w.el.offsetWidth,
+            h: w.el.offsetHeight,
+          };
+        h.onpointermove = (m) => {
+          let { l, t, w: ww, h: hh } = r;
+          const dx = m.clientX - r.x,
+            dy = m.clientY - r.y;
+          if (d.includes('e')) ww = Math.max(320, r.w + dx);
+          if (d.includes('s')) hh = Math.max(200, r.h + dy);
+          if (d.includes('w')) {
+            ww = Math.max(320, r.w - dx);
+            l = r.l + r.w - ww;
+          }
+          if (d.includes('n')) {
+            hh = Math.max(200, r.h - dy);
+            t = Math.max(28, r.t + r.h - hh);
+            hh = r.t + r.h - t;
+          }
+          Object.assign(w.el.style, {
+            left: l + 'px',
+            top: t + 'px',
+            width: ww + 'px',
+            height: hh + 'px',
+          });
+        };
+        const finishResize = () => {
+          h.onpointermove = h.onpointerup = h.onpointercancel = h.onlostpointercapture = null;
+        };
+        h.onpointerup = h.onpointercancel = h.onlostpointercapture = finishResize;
+      }),
+  );
+  /* render() が後始末用の関数を返した場合はウィンドウを閉じるときに呼ぶ。
+     opt は openApp(id, opt) の第2引数（ファイルIDなどアプリ固有の起動オプション）。 */
+  w.cleanup = a.render(w.el.querySelector('.body'), { win: w, S, save, opt }) || null;
+  requestAnimationFrame(() => w.el.classList.remove('opening'));
+  focus(w);
+  renderDock(id);
+  setTimeout(() => {
+    const d = document.querySelector(`.di[data-id="${id}"]`);
+    d && d.classList.add('bounce');
+    setTimeout(() => d && d.classList.remove('bounce'), 1300);
+  }, 0);
+}
+function setWindowAnimationOrigin(w) {
+  const dock = document.querySelector('.di[data-id="' + w.app + '"]');
+  if (!dock) return;
+  const target = dock.getBoundingClientRect();
+  w.el.style.setProperty('--window-origin',
+    (target.left + target.width / 2 - w.el.offsetLeft) + 'px ' +
+    (target.top + target.height / 2 - w.el.offsetTop) + 'px');
+}
+function focus(w) {
+  w.el.style.zIndex = ++zTop;
+  wins.forEach((x) => x.el.classList.toggle('focus', x === w));
+  active = w;
+  dockHiddenByGesture = false;
+  updateDockVisibility();
+  renderBar();
+}
+function slide(w, f) {
+  w.el.classList.add('anim');
+  f();
+  setTimeout(() => w.el.classList.remove('anim'), 350);
+}
+function toggleMax(w) {
+  slide(w, () => {
+    if (w.max) {
+      Object.assign(w.el.style, w.rect);
+      w.max = false;
+    } else {
+      const s = w.el.style;
+      w.rect = { left: s.left, top: s.top, width: s.width, height: s.height };
+      Object.assign(s, {
+        left: '0px',
+        top: '28px',
+        width: innerWidth + 'px',
+        height: innerHeight - 28 + 'px',
+      });
+      w.max = true;
+    }
+  });
+}
+let snapOverlay;
+function windowSnapRect(x, y) {
+  const edge = 28;
+  const threshold = 120;
+  const right = innerWidth - threshold;
+  const bottom = innerHeight - threshold;
+  let rect = null;
+  if (x <= threshold && y <= threshold) {
+    rect = { left: 0, top: 28, width: innerWidth / 2, height: (innerHeight - 28) / 2 };
+  } else if (x >= right && y <= threshold) {
+    rect = { left: innerWidth / 2, top: 28, width: innerWidth / 2, height: (innerHeight - 28) / 2 };
+  } else if (x <= threshold && y >= bottom) {
+    rect = { left: 0, top: 28 + (innerHeight - 28) / 2, width: innerWidth / 2, height: (innerHeight - 28) / 2 };
+  } else if (x >= right && y >= bottom) {
+    rect = { left: innerWidth / 2, top: 28 + (innerHeight - 28) / 2, width: innerWidth / 2, height: (innerHeight - 28) / 2 };
+  } else if (x <= threshold) {
+    rect = { left: 0, top: 28, width: innerWidth / 2, height: innerHeight - 28 };
+  } else if (x >= right) {
+    rect = { left: innerWidth / 2, top: 28, width: innerWidth / 2, height: innerHeight - 28 };
+  }
+  return rect;
+}
+function showSnapPreview(rect) {
+  if (!rect) { clearSnapPreview(); return; }
+  if (!snapOverlay) {
+    snapOverlay = el('div', 'window-snap-preview');
+    $('wins').append(snapOverlay);
+  }
+  Object.assign(snapOverlay.style, Object.fromEntries(Object.entries(rect).map(([k, v]) => [k, v + 'px'])));
+}
+function clearSnapPreview() {
+  snapOverlay?.remove();
+  snapOverlay = null;
+}
+function snapWindow(w, rect) {
+  w.rect = { left: w.el.style.left, top: w.el.style.top, width: w.el.style.width, height: w.el.style.height };
+  w.max = false;
+  slide(w, () => Object.assign(w.el.style, Object.fromEntries(Object.entries(rect).map(([k, v]) => [k, v + 'px']))));
+}
+function minimize(w) {
+  const d = document.querySelector(`.di[data-id="${w.app}"]`),
+    r = d
+      ? d.getBoundingClientRect()
+      : { left: innerWidth / 2, top: innerHeight, width: 0, height: 0 };
+  const dx = r.left + r.width / 2 - (w.el.offsetLeft + w.el.offsetWidth / 2),
+    dy = r.top + r.height / 2 - (w.el.offsetTop + w.el.offsetHeight / 2);
+  w.min = true;
+  w.el.classList.add('min');
+  w.el.style.transform = `translate(${dx}px,${dy}px) scale(.08)`;
+  refocus();
+}
+function restore(w) {
+  if (w.min) {
+    w.min = false;
+    w.el.classList.remove('min');
+    w.el.style.transform = '';
+  }
+  focus(w);
+}
+async function close(w) {
+  if (!wins.has(w.id) || w._closing) return;
+  /* beforeClose が false を返した場合は閉じるのを中止する（未保存の確認など） */
+  if (typeof w.beforeClose === 'function') {
+    w._closing = true;
+    let ok = false;
+    try {
+      ok = await w.beforeClose();
+    } catch (err) {
+      console.error(err);
+    }
+    w._closing = false;
+    if (!ok || !wins.has(w.id)) return;
+    w.beforeClose = null;
+  }
+  if (typeof w.cleanup === 'function') {
+    try {
+      w.cleanup();
+    } catch (err) {
+      console.error(err);
+    }
+    w.cleanup = null;
+  }
+  if (w.app === 'finder') setWindowAnimationOrigin(w);
+  w.el.classList.add('opening');
+  wins.delete(w.id);
+  setTimeout(() => w.el.remove(), w.app === 'finder' ? 340 : 220);
+  refocus();
+  renderDock();
+}
+function refocus() {
+  const v = [...wins.values()]
+    .filter((x) => !x.min)
+    .sort((a, b) => a.el.style.zIndex - b.el.style.zIndex)
+    .pop();
+  if (v) focus(v);
+  else {
+    active = null;
+    dockHiddenByGesture = false;
+    updateDockVisibility();
+    wins.forEach((x) => x.el.classList.remove('focus'));
+    renderBar();
+  }
+}
+
+addEventListener('resize', () =>
+  wins.forEach((w) => {
+    const s = w.el.style;
+    if (w.max) {
+      s.width = innerWidth + 'px';
+      s.height = innerHeight - 28 + 'px';
+    } else {
+      s.width = Math.min(w.el.offsetWidth, Math.max(1, innerWidth)) + 'px';
+      s.height = Math.min(w.el.offsetHeight, Math.max(1, innerHeight - 28)) + 'px';
+      s.left = clamp(w.el.offsetLeft, 80 - w.el.offsetWidth, innerWidth - 80) + 'px';
+      s.top = clamp(w.el.offsetTop, 28, innerHeight - 40) + 'px';
+    }
+  }),
+);

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g id="background">
+    <rect width="1024" height="1024" rx="224" fill="#1685F8"/>
+  </g>
+  <g id="support">
+    <path fill="#A9D7FF" d="M232 328a48 48 0 0 1 48-48h150c18 0 35 8 47 21l43 47h224a48 48 0 0 1 48 48v300H232Z"/>
+  </g>
+  <g id="symbol">
+    <path fill="#FFFFFF" d="M232 432a40 40 0 0 1 40-40h480a40 40 0 0 1 40 40v256a56 56 0 0 1-56 56H288a56 56 0 0 1-56-56Z"/>
+  </g>
+</svg>

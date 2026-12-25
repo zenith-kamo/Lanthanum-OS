@@ -1,0 +1,15 @@
+{
+  "name": "lanthanum-os",
+  "private": true,
+  "description": "Lanthanum OS with the Yoroxy browser backend (Horizon UI) mounted under /browser/",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node services/yoroxy/scripts/start-local.mjs",
+    "start:local": "node services/yoroxy/scripts/start-local.mjs",
+    "build": "node services/yoroxy/scripts/build-assets.mjs",
+    "install:yoroxy": "npm --prefix services/yoroxy ci --omit=dev"
+  }
+}

@@ -1,0 +1,176 @@
+body {
+  /* 100dvh, not 100%: a percentage would resolve against html's height,
+     which is auto, so it would not cover the viewport. */
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: linear-gradient(180deg, var(--color-bg-base), var(--color-bg-subtle));
+}
+.panel {
+  width: 100%;
+  max-width: 520px;
+  padding: clamp(20px, 4vw, 32px);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--color-glass-bg);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-soft);
+}
+.code {
+  display: inline-block;
+  margin-bottom: 12px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--color-selected);
+  color: var(--color-accent-text-on-tint);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+h1 {
+  margin: 0 0 8px;
+  font-size: 1.375rem;
+  line-height: 1.25;
+}
+p {
+  margin: 0 0 20px;
+  color: var(--color-text-secondary);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+button {
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+  cursor: pointer;
+}
+button.primary {
+  border-color: transparent;
+  background: var(--color-accent-solid);
+  color: #fff;
+  font-weight: 600;
+}
+button:hover {
+  background: var(--color-hover);
+  color: var(--color-text-primary);
+}
+button.primary:hover {
+  background: var(--color-accent-solid);
+  color: #fff;
+  filter: brightness(1.12);
+}
+.action-error {
+  color: var(--color-danger);
+  font-size: 0.875rem;
+}
+.action-error[hidden],
+button[hidden] {
+  display: none;
+}
+@media (forced-colors: active) {
+  .panel {
+    border: 1px solid CanvasText;
+  }
+  button.primary {
+    border: 1px solid ButtonText;
+  }
+}
+
+.destination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-elevated);
+}
+
+.destination[hidden] {
+  display: none;
+}
+
+.destination-label {
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.destination-text {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+button {
+  min-height: 44px;
+  font: inherit;
+  color: var(--color-text-primary);
+}
+
+.search-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.search-form input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.page-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.page-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.page-nav a:hover {
+  background: var(--color-hover);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+h1:focus {
+  outline: none;
+}

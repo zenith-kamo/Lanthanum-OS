@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g id="notes-dark-background"><path fill="#1C1C1E" d="M287 0H737C932 0 1024 92 1024 287V737C1024 932 932 1024 737 1024H287C92 1024 0 932 0 737V287C0 92 92 0 287 0Z"/></g>
+  <g id="notes-dark-support"><rect x="272" y="232" width="480" height="560" rx="72" fill="#FFC93C"/></g>
+  <g id="notes-dark-symbol"><g fill="#1C1C1E"><rect x="352" y="352" width="320" height="48" rx="24"/><rect x="352" y="488" width="320" height="48" rx="24"/><rect x="352" y="624" width="200" height="48" rx="24"/></g></g>
+</svg>

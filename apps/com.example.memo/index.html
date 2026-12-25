@@ -1,0 +1,7 @@
+<style>body{margin:12px;font:14px system-ui;color-scheme:light dark}textarea{width:100%;height:160px}</style>
+<textarea id="t"></textarea><p><button id="s">保存</button> <button id="l">読み込み</button> <span id="m"></span></p>
+<script>
+const run = (f) => async () => { try { await f(); m.textContent = '完了'; } catch (e) { m.textContent = e.message; } };
+s.onclick = run(async () => { await Lanthanum.filesystem.write('memo.txt', t.value); await Lanthanum.notifications.create({ title: '保存しました' }); });
+l.onclick = run(async () => { t.value = (await Lanthanum.filesystem.read('memo.txt')) || ''; });
+</script>

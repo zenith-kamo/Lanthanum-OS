@@ -1,0 +1,3 @@
+{ "id": "com.example.memo", "name": "Sample Memo", "version": "1.0.0", "author": "Example",
+  "description": "権限APIの動作確認用メモ", "main": "index.html", "minOSVersion": "0.2.0",
+  "permissions": ["filesystem.read", "filesystem.write", "system.notifications"] }

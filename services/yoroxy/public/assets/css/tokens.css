@@ -1,0 +1,278 @@
+/* =========================
+   Design Tokens (shared by the shell and all internal pages)
+========================= */
+
+:root {
+  color-scheme: light dark;
+
+  /* layout */
+  --radius: 14px;
+  --radius-sm: 8px;
+
+  /* motion */
+  --ease: cubic-bezier(.2, .9, .3, 1);
+  --dur-base: 320ms;
+  --dur-fast: 140ms;
+
+  /* type */
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* =================
+     Light Theme
+  ================= */
+
+  /* background */
+  --color-bg-base: #f6f9fc;
+  --color-bg-subtle: #eef4fb;
+  --color-bg-elevated: #ffffff;
+
+  /* text (secondary reaches 4.5:1 on the subtle and hover backgrounds) */
+  --color-text-primary: #0b1220;
+  --color-text-secondary: #596273;
+  --color-text-tertiary-on-subtle: #596273;
+
+  /* brand (accent-strong reaches 4.5:1 as text on the light backgrounds;
+   * accent-solid is the fill under white text, accent-text-on-tint is
+   * colored text on a tinted chip) */
+  --color-accent: #4f9cff;
+  --color-accent-strong: #1f68c8;
+  --color-accent-solid: #1f5aa8;
+  --color-accent-text-on-tint: #1f5aa8;
+
+  /* status (danger is text/border on the page background; danger-solid
+   * is the fill under white text; warning is text on the page background) */
+  --color-danger: #c81e1e;
+  --color-danger-solid: #c81e1e;
+  --color-warning: #8a5a00;
+
+  /* glass */
+  --color-glass-bg: rgba(255, 255, 255, 0.72);
+  --color-glass-border: rgba(255, 255, 255, 0.4);
+
+  /* effects */
+  --shadow-soft: 0 8px 28px rgba(16, 24, 40, 0.06);
+  --shadow-strong: 0 20px 60px rgba(16, 24, 40, 0.08);
+  --shadow-pop: 0 12px 32px rgba(16, 24, 40, 0.18);
+
+  /* derived (follow whichever theme is active) */
+  --color-border: color-mix(in srgb, var(--color-text-primary) 13%, transparent);
+  --color-hover: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  --color-pressed: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+  --color-selected: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  --focus-ring: 2px solid var(--color-accent-strong);
+}
+
+/* =========================
+   Dark Theme
+========================= */
+
+/* The theme choice is carried by html[data-theme]: "system" (the
+   default, and what a page without the attribute gets) follows the
+   operating system, "light" and "dark" pin the palette. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    /* background */
+    --color-bg-base: #071026;
+    --color-bg-subtle: #07152a;
+    --color-bg-elevated: #0b162f;
+
+    /* text */
+    --color-text-primary: #e6eef8;
+    --color-text-secondary: #9aa3b2;
+    --color-text-tertiary-on-subtle: #9aa3b2;
+
+    /* brand */
+    --color-accent: #6aa8ff;
+    --color-accent-strong: #3f8cff;
+    --color-accent-solid: #1f68d6;
+    --color-accent-text-on-tint: #7ab3ff;
+
+    /* status */
+    --color-danger: #f97066;
+    --color-danger-solid: #c81e1e;
+    --color-warning: #f0b429;
+
+    /* glass */
+    --color-glass-bg: rgba(12, 16, 24, 0.6);
+    --color-glass-border: rgba(255, 255, 255, 0.06);
+
+    /* effects */
+    --shadow-soft: 0 10px 40px rgba(0, 0, 0, 0.6);
+    --shadow-strong: 0 30px 80px rgba(0, 0, 0, 0.7);
+    --shadow-pop: 0 14px 40px rgba(0, 0, 0, 0.65);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  /* background */
+  --color-bg-base: #071026;
+  --color-bg-subtle: #07152a;
+  --color-bg-elevated: #0b162f;
+
+  /* text */
+  --color-text-primary: #e6eef8;
+  --color-text-secondary: #9aa3b2;
+  --color-text-tertiary-on-subtle: #9aa3b2;
+
+  /* brand */
+  --color-accent: #6aa8ff;
+  --color-accent-strong: #3f8cff;
+  --color-accent-solid: #1f68d6;
+  --color-accent-text-on-tint: #7ab3ff;
+
+  /* status */
+  --color-danger: #f97066;
+  --color-danger-solid: #c81e1e;
+  --color-warning: #f0b429;
+
+  /* glass */
+  --color-glass-bg: rgba(12, 16, 24, 0.6);
+  --color-glass-border: rgba(255, 255, 255, 0.06);
+
+  /* effects */
+  --shadow-soft: 0 10px 40px rgba(0, 0, 0, 0.6);
+  --shadow-strong: 0 30px 80px rgba(0, 0, 0, 0.7);
+  --shadow-pop: 0 14px 40px rgba(0, 0, 0, 0.65);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* =========================
+   Reset / Base
+========================= */
+
+* {
+  box-sizing: border-box;
+}
+
+/* No shared html/body height rule: the shell is a fixed single-viewport
+   app and declares its own height; internal pages scroll normally and
+   size their backgrounds with min-height. */
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  color: var(--color-text-primary);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Touch browsers zoom the page when a focused field's text is smaller
+ * than 16px; keep every field at or above that size on coarse pointers. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Solid danger buttons carry white text on the danger-solid fill in both
+ * themes; the plain danger color is for text on the page background. */
+.btn.btn-danger-solid {
+  background: var(--color-danger-solid);
+}
+
+/* =========================
+   Discord button
+   Shared by the New Tab footer and the Settings "About" section so both
+   entry points look and behave identically.
+========================= */
+
+:root {
+  --discord-brand: #5865f2;
+  --discord-brand-hover: #4752c4;
+  --discord-brand-active: #3c45a5;
+}
+
+.discord-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px 9px 14px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--discord-brand);
+  color: #fff;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+  transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+
+.discord-btn svg {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  display: block;
+  fill: currentColor;
+}
+
+.discord-btn:hover {
+  background: var(--discord-brand-hover);
+  box-shadow: var(--shadow-soft);
+}
+
+.discord-btn:active {
+  background: var(--discord-brand-active);
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.discord-btn:focus-visible {
+  outline: 2px solid var(--discord-brand);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* =========================
+   Forced colors (Windows High Contrast and friends)
+   Author colours and shadows are replaced by the system palette, so state
+   that was carried by a tint or a shadow alone gets an outline or border
+   in a system colour instead.
+========================= */
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .discord-btn {
+    border-color: ButtonText;
+  }
+
+  .discord-btn:hover,
+  .discord-btn:active {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
