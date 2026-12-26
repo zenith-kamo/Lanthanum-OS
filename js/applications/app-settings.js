@@ -102,30 +102,32 @@ function appSettingsPane(state, redraw) {
       }
       const auto = LanthanumBrowserSettings.getMode() === 'auto';
       const engine = LanthanumBrowserSettings.getEngine();
-      const picker = el('div', 'engine-picker');
-      picker.setAttribute('role', 'radiogroup');
-      picker.setAttribute('aria-label', 'プロキシエンジン');
-      [
-        ['auto', '自動'],
-        ['scramjet', 'Scramjet'],
-        ['ultraviolet', 'Ultraviolet'],
-      ].forEach(([value, label]) => {
-        const choice = el('button', 'engine-choice' + (engine === value ? ' on' : ''));
-        choice.type = 'button';
-        choice.setAttribute('role', 'radio');
-        choice.setAttribute('aria-checked', String(engine === value));
-        choice.textContent = label;
-        choice.onclick = () => {
+      const seg = SegmentedControl(
+        [
+          ['auto', '自動'],
+          ['scramjet', 'Scramjet'],
+          ['ultraviolet', 'Ultraviolet'],
+        ],
+        engine,
+        (value) => {
+          const main = seg.closest('main');
+          const focused = !!document.activeElement?.closest('.seg');
           try {
             LanthanumBrowserSettings.saveEngine(value);
           } catch (e) {
-            report(choice.closest('main'), e);
-            return;
+            report(main, e);
+            return false;
           }
           redraw();
-        };
-        picker.append(choice);
-      });
+          if (focused) main?.querySelector('.seg-item.on')?.focus({ preventScroll: true });
+          return true;
+        },
+      );
+      seg.setAttribute('aria-label', 'プロキシエンジン');
+      const engineRow = el('div', 'row engine-row');
+      const engineLabel = el('div', 'engine-label');
+      engineLabel.textContent = '使用するエンジン';
+      engineRow.append(engineLabel, seg);
       const engineHint = el('div', 'row');
       const engineHintText = el('div', 'hint');
       engineHintText.textContent =
@@ -138,7 +140,7 @@ function appSettingsPane(state, redraw) {
           line('設定方法', auto ? '自動（設定 > ネットワーク で変更できます）' : '手動（設定 > ネットワーク で変更できます）'),
         )),
         el('div', 'sp'),
-        section('プロキシエンジン', group(line('使用するエンジン', picker), engineHint)),
+        section('プロキシエンジン', group(engineRow, engineHint)),
         el('div', 'sp'), group(line('システムアプリ'))];
     }
     return [head, el('div', 'sp'), group(line('システムアプリ'))];

@@ -1875,19 +1875,74 @@ svg {
 .browser-proxy-row > :first-child { min-width: 0; }
 .browser-proxy-row .row-actions { flex: 1 1 180px; min-width: 0; }
 .browser-settings-feedback { margin: 8px 0 0; color: var(--fg2); font-size: 12px; }
-.engine-picker { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.engine-choice {
-  padding: 5px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--fg);
-  font: inherit;
-  font-weight: 500;
+.engine-row { flex-direction: column; align-items: stretch; gap: 8px; overflow-x: auto; }
+.engine-label { font-weight: 500; }
+/* Liquid Glass のセグメントコントロール: 半透明のトラックに白いピルが
+   スライドし、押している間はピルがガラスになって指に追従する。 */
+.seg {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 248px;
+  height: 38px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--seg);
+  box-shadow:
+    inset 0 0 0 0.5px var(--line),
+    inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  touch-action: none;
   cursor: pointer;
 }
-.engine-choice.on { border-color: transparent; background: var(--acc); color: #fff; }
-.engine-choice:active { opacity: 0.8; }
+.seg-pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: calc(3px + (100% - 6px) * var(--k, 0));
+  width: calc((100% - 6px) * var(--s, 1));
+  border-radius: 999px;
+  background: #fff;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.22),
+    0 0 0 0.5px rgba(0, 0, 0, 0.05),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+  transition:
+    left 0.34s cubic-bezier(0.3, 1.35, 0.5, 1),
+    width 0.3s,
+    background 0.2s,
+    box-shadow 0.2s;
+}
+.seg.dn .seg-pill {
+  transition: none;
+  background: var(--glass);
+  box-shadow:
+    inset 0 0 0 1px var(--edge),
+    inset 0 1px 1px rgba(255, 255, 255, 0.5),
+    0 3px 12px rgba(0, 0, 0, 0.22);
+}
+.seg-item {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.seg-item.on { color: #1d1d1f; }
+.seg-item:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .seg-pill { transition: none; }
+}
 .term-host { overflow: hidden; }
 .term {
   height: 100%;
