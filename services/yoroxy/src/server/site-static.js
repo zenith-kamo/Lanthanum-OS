@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const ALLOWED_FILES = new Set(['index.html']);
+const ALLOWED_FILES = new Set(['index.html', 'help.html']);
 const ALLOWED_DIRS = new Set(['css', 'js', 'assets', 'apps']);
 const MIME = Object.freeze({
   '.html': 'text/html; charset=utf-8',

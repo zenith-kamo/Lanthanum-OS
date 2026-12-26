@@ -103,6 +103,11 @@ Yoroxy に接続できない場合はブラウザの直接 `fetch` にフォー�
 ```sh
 curl https://example.com
 curl -I https://example.com
+```
+
+接続できないときは、ブラウザーで `/help.html` を開くと、ページ到達・埋め込み許可・アセット・Wisp WebSocket・`curl` ブリッジ・サーバーから外部サイトへの接続を順番に診断できます（結果はコピーして共有可能）。
+
+```sh
 curl -H "Accept: application/json" https://api.example.com/items -o items.json
 ```
 

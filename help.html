@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>接続診断 - Lanthanum OS</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231c1c1e'/%3E%3Cpath d='M32 10l19 11v22L32 54 13 43V21z' fill='none' stroke='%23fff' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M27 23v18h11' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <style>
+      :root { color-scheme: light dark; --bg: #f2f2f7; --card: #fff; --fg: #1c1c1e; --fg2: #636366; --line: rgba(60,60,67,.16); --acc: #0a84ff; --ok: #1f9d55; --warn: #b26a00; --fail: #d70015; }
+      @media (prefers-color-scheme: dark) { :root { --bg: #000; --card: #1c1c1e; --fg: #f2f2f7; --fg2: #98989d; --line: rgba(235,235,245,.16); --acc: #0a84ff; --ok: #30d158; --warn: #ffd60a; --fail: #ff453a; } }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+      .wrap { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+      header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
+      header h1 { font-size: 22px; margin: 0; flex: 1 1 auto; }
+      .btn { appearance: none; border: 0; border-radius: 10px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; background: var(--acc); color: #fff; }
+      .btn.sec { background: var(--card); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); }
+      .btn:disabled { opacity: .5; cursor: default; }
+      .lead { color: var(--fg2); margin: 0 0 16px; }
+      .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+      .target { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; color: var(--fg2); font-size: 13px; }
+      .target input { flex: 1 1 240px; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; }
+      .card { background: var(--card); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 0 0 1px var(--line); }
+      .card-head { display: flex; align-items: center; gap: 10px; }
+      .card h2 { font-size: 15px; margin: 0; flex: 1 1 auto; }
+      .badge { flex: 0 0 auto; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 10px; background: var(--line); color: var(--fg2); }
+      .badge.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+      .badge.warn { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+      .badge.fail { background: color-mix(in srgb, var(--fail) 18%, transparent); color: var(--fail); }
+      .summary { margin: 8px 0 0; font-weight: 600; }
+      .details { margin: 8px 0 0; padding: 0; list-style: none; color: var(--fg2); font-size: 13px; }
+      .details li { padding: 3px 0 3px 12px; position: relative; word-break: break-word; }
+      .details li::before { content: ""; position: absolute; left: 0; top: .8em; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .6; }
+      .verdict { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 12px; box-shadow: 0 0 0 1px var(--line); }
+      .verdict h2 { margin: 0 0 8px; font-size: 16px; }
+      .verdict ul { margin: 0; padding-left: 20px; }
+      .verdict li { margin: 4px 0; }
+      footer { color: var(--fg2); font-size: 12px; margin-top: 20px; }
+      a { color: var(--acc); }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>接続診断</h1>
+        <a class="btn sec" href="/" style="text-decoration:none">Lanthanum OS に戻る</a>
+      </header>
+      <p class="lead">このページは、Lanthanum Browser（Yoroxy）と <code>curl</code> がどこで失敗しているかを、ブラウザーだけで順番に確認します。DevTools は不要です。</p>
+      <div class="controls">
+        <button class="btn" id="run" type="button">診断を実行</button>
+        <button class="btn sec" id="copy" type="button" disabled>結果をコピー</button>
+      </div>
+      <div class="target">
+        <label for="target">追加で確認する URL（任意）</label>
+        <input id="target" type="url" placeholder="https://example.com/" autocomplete="off" spellcheck="false" />
+      </div>
+      <div id="verdict"></div>
+      <div id="results"></div>
+      <footer>このページは <code>/help.html</code> から開けます。結果をコピーして友達や管理者に共有できます。</footer>
+    </div>
+    <script src="js/kernel/services/browser-settings.js"></script>
+    <script>
+      (function () {
+        'use strict';
+        var resultsEl = document.getElementById('results');
+        var verdictEl = document.getElementById('verdict');
+        var runBtn = document.getElementById('run');
+        var copyBtn = document.getElementById('copy');
+        var targetInput = document.getElementById('target');
+        var lastResults = [];
+
+        function el(tag, cls, text) {
+          var n = document.createElement(tag);
+          if (cls) n.className = cls;
+          if (text !== undefined) n.textContent = text;
+          return n;
+        }
+
+        function getCandidates() {
+          try {
+            if (window.LanthanumBrowserSettings) {
+              return { mode: window.LanthanumBrowserSettings.getMode(), list: window.LanthanumBrowserSettings.getCandidates() };
+            }
+          } catch (e) { /* ignore */ }
+          var fallback = location.origin && /^https?:$/.test(location.protocol) ? location.origin + '/browser' : '';
+          return { mode: 'auto', list: fallback ? [fallback] : [] };
+        }
+
+        function fetchTimeout(url, options, ms) {
+          var ctl = new AbortController();
+          var timer = setTimeout(function () { ctl.abort(); }, ms);
+          var opts = Object.assign({}, options || {}, { signal: ctl.signal });
+          return fetch(url, opts).finally(function () { clearTimeout(timer); });
+        }
+
+        function describeFramePolicy(csp, xfo) {
+          if (!csp && !xfo) return 'ヘッダーなし（埋め込みは制限されていません）';
+          var m = /frame-ancestors([^;]*)/i.exec(csp || '');
+          if (!m) return xfo ? 'X-Frame-Options: ' + xfo : 'frame-ancestors の指定なし';
+          var v = m[1].trim();
+          if (!v || /'none'/i.test(v)) return "拒否（frame-ancestors " + (v || "'none'") + "）" + (xfo ? " / X-Frame-Options: " + xfo : '');
+          if (/'self'|https?:|file:/i.test(v)) return '許可（frame-ancestors ' + v + '）' + (xfo ? " / X-Frame-Options: " + xfo : '');
+          return '制限あり（frame-ancestors ' + v + '）';
+        }
+
+        function renderCard(id, title, status, summary, details) {
+          var card = el('section', 'card');
+          card.dataset.check = id;
+          var head = el('div', 'card-head');
+          head.append(el('h2', '', title));
+          var labels = { ok: '成功', warn: '注意', fail: '失敗', info: '情報', run: '確認中' };
+          var badge = el('span', 'badge ' + status, labels[status] || status);
+          head.append(badge);
+          card.append(head);
+          if (summary) card.append(el('p', 'summary', summary));
+          if (details && details.length) {
+            var ul = el('ul', 'details');
+            details.forEach(function (d) { ul.append(el('li', '', d)); });
+            card.append(ul);
+          }
+          resultsEl.append(card);
+          return card;
+        }
+
+        function pickBase(reachable, candidates) {
+          return (reachable && reachable.base) || (candidates[0] || '');
+        }
+
+        async function runAll() {
+          runBtn.disabled = true;
+          copyBtn.disabled = true;
+          resultsEl.innerHTML = '';
+          verdictEl.innerHTML = '';
+          lastResults = [];
+          var candidatesInfo = getCandidates();
+          var candidates = candidatesInfo.list;
+          var found = {};
+
+          function record(id, title, res) {
+            found[id] = res;
+            lastResults.push({ id: id, title: title, status: res.status, summary: res.summary, details: res.details || [] });
+            renderCard(id, title, res.status, res.summary, res.details);
+          }
+
+          /* 1. 基本情報 */
+          (function basics() {
+            var details = [
+              'ページ: ' + location.href,
+              'オリジン: ' + location.origin,
+              'プロトコル: ' + location.protocol + (window.isSecureContext ? '（安全なコンテキスト）' : '（非セキュア）'),
+              'オンライン: ' + (navigator.onLine ? 'はい' : 'いいえ'),
+              'Service Worker: ' + ('serviceWorker' in navigator ? '利用可能' : '非対応'),
+              '接続先の設定: ' + (candidatesInfo.mode === 'auto' ? '自動' : '手動'),
+              '接続先候補: ' + (candidates.length ? candidates.join(' → ') : 'なし'),
+              'User-Agent: ' + navigator.userAgent,
+            ];
+            record('basic', '基本情報', { status: 'info', summary: '診断を実行した環境の情報です。', details: details });
+          })();
+
+          if (!candidates.length) {
+            record('pages', 'Yoroxy サーバーへの到達', { status: 'fail', summary: '接続先が決まっていません。', details: ['設定 > ネットワーク で接続先を確認してください。'] });
+            finish();
+            return;
+          }
+
+          /* 2. コンテナページと埋め込み許可 */
+          var reachable = null;
+          var pageDetails = [];
+          var frameDetails = [];
+          var pageFailed = false;
+          for (var i = 0; i < candidates.length; i++) {
+            var base = candidates[i];
+            var same = false;
+            try { same = new URL(base).origin === location.origin; } catch (e) { same = false; }
+            var t0 = performance.now();
+            try {
+              var res = await fetchTimeout(base + '/container.html', { mode: same ? 'cors' : 'no-cors', cache: 'no-store' }, 8000);
+              var ms = Math.round(performance.now() - t0);
+              if (same) {
+                var csp = res.headers.get('content-security-policy') || '';
+                var xfo = res.headers.get('x-frame-options');
+                var policy = describeFramePolicy(csp, xfo);
+                pageDetails.push(base + ': HTTP ' + res.status + ' (' + ms + ' ms)');
+                frameDetails.push(base + ': ' + policy);
+                if (res.ok && !reachable) reachable = { base: base, frameDenied: /拒否/.test(policy) };
+              } else {
+                var opaqueOk = res.type === 'opaque' || res.ok;
+                pageDetails.push(base + ': ' + (opaqueOk ? '到達可能' : '到達不可') + ' (' + ms + ' ms)');
+                frameDetails.push(base + ': 別オリジンのためブラウザーからヘッダーは確認できません');
+                if (opaqueOk && !reachable) reachable = { base: base, frameDenied: false };
+              }
+            } catch (e) {
+              var reason = e && e.name === 'AbortError' ? 'タイムアウト (8000 ms)' : (e && e.message ? e.message : String(e));
+              pageDetails.push(base + ': 接続できません（' + reason + '）');
+              pageFailed = true;
+            }
+          }
+          if (reachable) {
+            record('pages', 'Yoroxy サーバーへの到達', { status: 'ok', summary: 'ブラウザーからサーバーへ届いています。', details: pageDetails });
+            var frameDenied = reachable.frameDenied;
+            record('frame', 'Lanthanum Browser の埋め込み許可', {
+              status: frameDenied ? 'fail' : 'ok',
+              summary: frameDenied ? 'サーバーが iframe への埋め込みを拒否しています。' : '埋め込みは許可されています（または別オリジンで確認不可）。',
+              details: frameDetails,
+            });
+          } else {
+            record('pages', 'Yoroxy サーバーへの到達', { status: 'fail', summary: 'どの接続先にも届きませんでした。', details: pageDetails });
+            record('frame', 'Lanthanum Browser の埋め込み許可', { status: 'warn', summary: 'サーバーに届かないため確認できません。', details: frameDetails });
+          }
+
+          var activeBase = pickBase(reachable, candidates);
+
+          /* 3. ブラウザー用アセット */
+          if (activeBase) {
+            var assetDetails = [];
+            var assetFail = false;
+            var files = ['/horizon-ui.html', '/scramjet/scramjet.wasm', '/scramjet/libcurl.wasm'];
+            var sameOrigin = false;
+            try { sameOrigin = new URL(activeBase).origin === location.origin; } catch (e) { sameOrigin = false; }
+            for (var j = 0; j < files.length; j++) {
+              var u = activeBase + files[j];
+              try {
+                var r = await fetchTimeout(u, { method: 'HEAD', mode: sameOrigin ? 'cors' : 'no-cors', cache: 'no-store' }, 8000);
+                var okAsset = sameOrigin ? r.ok : (r.type === 'opaque' || r.ok);
+                assetDetails.push(files[j] + ': ' + (okAsset ? (sameOrigin ? 'HTTP ' + r.status : '到達可能') : 'HTTP ' + r.status + '（失敗）'));
+                if (!okAsset) assetFail = true;
+              } catch (e) {
+                assetDetails.push(files[j] + ': 取得できません（' + (e && e.message ? e.message : e) + '）');
+                assetFail = true;
+              }
+            }
+            record('assets', 'ブラウザー用アセット', {
+              status: assetFail ? 'fail' : 'ok',
+              summary: assetFail ? '一部のアセットを取得できません。' : 'Scramjet / libcurl / UI のファイルは取得できました。',
+              details: assetDetails,
+            });
+          } else {
+            record('assets', 'ブラウザー用アセット', { status: 'warn', summary: '接続先がないため確認できません。', details: [] });
+          }
+
+          /* 4. Wisp WebSocket */
+          if (activeBase) {
+            var wispUrl;
+            try {
+              wispUrl = new URL(activeBase);
+              wispUrl.protocol = wispUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+              wispUrl.pathname = wispUrl.pathname.replace(/\/+$/, '') + '/wisp/';
+              wispUrl.search = '';
+              wispUrl.hash = '';
+            } catch (e) { wispUrl = null; }
+            if (!wispUrl) {
+              record('wisp', 'Wisp WebSocket（プロキシ通信）', { status: 'fail', summary: 'WebSocket の URL を作れませんでした。', details: [] });
+            } else {
+              var wispRes = await new Promise(function (resolve) {
+                var settled = false;
+                var ws = null;
+                var timer = setTimeout(function () {
+                  if (settled) return;
+                  settled = true;
+                  try { if (ws) ws.close(); } catch (e) {}
+                  resolve({ status: 'fail', summary: 'タイムアウトしました。', details: ['URL: ' + wispUrl.href, '8 秒以内に WebSocket が接続できませんでした。', 'リバースプロキシが Upgrade ヘッダーを通していない可能性があります。'] });
+                }, 8000);
+                function finish(res) {
+                  if (settled) return;
+                  settled = true;
+                  clearTimeout(timer);
+                  try { if (ws && ws.readyState <= 1) ws.close(); } catch (e) {}
+                  resolve(res);
+                }
+                try { ws = new WebSocket(wispUrl.href); } catch (e) {
+                  finish({ status: 'fail', summary: 'WebSocket を開始できませんでした。', details: ['URL: ' + wispUrl.href, String(e)] });
+                  return;
+                }
+                ws.binaryType = 'arraybuffer';
+                ws.onopen = function () {
+                  finish({ status: 'ok', summary: 'WebSocket 接続 OK（プロキシの入口は通っています）。', details: ['URL: ' + wispUrl.href] });
+                };
+                ws.onclose = function (ev) {
+                  finish({
+                    status: 'fail',
+                    summary: 'WebSocket 接続に失敗しました（close code ' + ev.code + '）。',
+                    details: [
+                      'URL: ' + wispUrl.href,
+                      'close code: ' + ev.code + (ev.reason ? ' / ' + ev.reason : ''),
+                      'HTTPS の場合は wss://…/browser/wisp/ が 101 Switching Protocols になる必要があります。',
+                      'リバースプロキシの Upgrade / Connection ヘッダー、TRUSTED_PROXY、Host 設定を確認してください。',
+                    ],
+                  });
+                };
+                ws.onerror = function () { /* close ハンドラーで確定させます */ };
+              });
+              record('wisp', 'Wisp WebSocket（プロキシ通信）', wispRes);
+            }
+          } else {
+            record('wisp', 'Wisp WebSocket（プロキシ通信）', { status: 'warn', summary: '接続先がないため確認できません。', details: [] });
+          }
+
+          /* 5. curl ブリッジ */
+          if (activeBase) {
+            var targets = ['https://example.com/', 'https://duckduckgo.com/'];
+            var custom = (targetInput.value || '').trim();
+            if (custom) {
+              if (!/^https?:\/\//i.test(custom)) custom = 'https://' + custom;
+              targets.push(custom);
+            }
+            var curlDetails = [];
+            var curlOk = 0;
+            var curlFail = 0;
+            var bridgeDown = false;
+            var bridgeForbidden = false;
+            var upstreamFail = false;
+            for (var k = 0; k < targets.length; k++) {
+              var target = targets[k];
+              var ctl = new AbortController();
+              var ctimer = setTimeout(function () { ctl.abort(); }, 25000);
+              try {
+                var cres = await fetch(activeBase + '/api/terminal-fetch', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ url: target, method: 'GET', headers: {}, timeoutMs: 15000 }),
+                  cache: 'no-store',
+                  signal: ctl.signal,
+                });
+                var raw = await cres.text();
+                var data = null;
+                try { data = JSON.parse(raw); } catch (e) { data = null; }
+                if (cres.ok && data && typeof data.status === 'number') {
+                  curlOk++;
+                  curlDetails.push(target + ': サーバー経由で取得成功（HTTP ' + data.status + '）');
+                } else if (cres.status === 404 || cres.status === 405 || cres.status === 501) {
+                  curlFail++;
+                  bridgeDown = true;
+                  curlDetails.push(target + ': terminal-fetch が利用できません（HTTP ' + cres.status + '）');
+                } else if (cres.status === 403) {
+                  curlFail++;
+                  bridgeForbidden = true;
+                  curlDetails.push(target + ': オリジンが拒否されました（HTTP 403' + (data && data.error ? ' / ' + data.error : '') + '）');
+                } else {
+                  curlFail++;
+                  if (cres.status === 502) upstreamFail = true;
+                  curlDetails.push(target + ': 失敗（HTTP ' + cres.status + (data && data.error ? ' / ' + data.error : '') + '）');
+                }
+              } catch (e) {
+                curlFail++;
+                curlDetails.push(target + ': リクエスト失敗（' + (e && e.name === 'AbortError' ? 'タイムアウト' : (e && e.message ? e.message : e)) + '）');
+              } finally {
+                clearTimeout(ctimer);
+              }
+            }
+            var curlStatus = curlFail === 0 ? 'ok' : (curlOk > 0 ? 'warn' : 'fail');
+            var curlSummary = curlStatus === 'ok'
+              ? 'curl ブリッジ経由で外部サイトへ接続できました。'
+              : (curlStatus === 'warn' ? '一部のサイトだけ取得できました。' : 'curl ブリッジ経由で外部サイトへ接続できませんでした。');
+            var curlExtra = [];
+            if (bridgeDown) curlExtra.push('サーバー側の terminal-fetch が無効です。サーバーを最新版にして再起動してください。');
+            if (bridgeForbidden) curlExtra.push('オリジンが拒否されています。TRUSTED_PROXY とリバースプロキシの Host / X-Forwarded-* を確認してください。');
+            if (upstreamFail) curlExtra.push('HTTP 502 = サーバー（ラズパイ）から外部サイトへ出られていません。DNS・IPv4/IPv6・外向き通信・ルーター設定を確認してください。');
+            record('curl', 'curl ブリッジ経由の外部接続', {
+              status: curlStatus,
+              summary: curlSummary,
+              details: curlDetails.concat(curlExtra),
+            });
+          } else {
+            record('curl', 'curl ブリッジ経由の外部接続', { status: 'warn', summary: '接続先がないため確認できません。', details: [] });
+          }
+
+          finish();
+
+          function finish() {
+            var hints = [];
+            if (found.pages && found.pages.status === 'fail') {
+              hints.push('ブラウザーから Yoroxy サーバーへ届いていません。ページの URL、サーバーの起動状態、FreeDNS の A レコード、ポート開放を確認してください。');
+            }
+            if (found.frame && found.frame.status === 'fail') {
+              hints.push('サーバーが iframe 埋め込みを拒否しています。サーバーを最新版にして再起動してください（frame-ancestors が原因）。');
+            }
+            if (found.assets && found.assets.status === 'fail') {
+              hints.push('Scramjet / libcurl のファイルが取得できていません。サーバーのファイル構成かプロキシのパス設定を確認してください。');
+            }
+            if (found.wisp && found.wisp.status === 'fail') {
+              hints.push('ブラウザーとサーバーの WebSocket（/browser/wisp/）が通りません。リバースプロキシの Upgrade / Connection ヘッダー、HTTPS 証明書、TRUSTED_PROXY、Host 設定を確認してください。');
+            }
+            if (found.curl && found.curl.status !== 'ok') {
+              var d = (found.curl.details || []).join(' ');
+              if (/terminal-fetch が利用できません/.test(d)) hints.push('サーバーの curl ブリッジ（terminal-fetch）が無効です。サーバーを最新版にして再起動してください。');
+              if (/HTTP 403/.test(d)) hints.push('curl ブリッジがオリジン拒否（403）を返しています。TRUSTED_PROXY とリバースプロキシの Host / X-Forwarded-* を確認してください。');
+              if (/HTTP 502|接続できませんでした|タイムアウト/.test(d)) hints.push('サーバー（ラズパイ）から外部サイトへ接続できていません。ラズパイ上で DNS（例: nslookup example.com）と外向き HTTPS（例: curl -I https://example.com）を確認してください。');
+            }
+            if (!hints.length) {
+              if (found.wisp && found.wisp.status === 'ok' && found.curl && found.curl.status === 'ok') {
+                hints.push('サーバー側の各段階はすべて正常です。もしブラウザーアプリで失敗する場合は、ブラウザーのキャッシュ・拡張機能・別回線で切り分けてください（シークレットウィンドウで再読み込み）。');
+              } else {
+                hints.push('一部の確認が完了していません。結果をコピーして共有してください。');
+              }
+            }
+            var box = el('section', 'verdict');
+            box.append(el('h2', '', '推定原因と次にやること'));
+            var ul = el('ul');
+            hints.forEach(function (h) { ul.append(el('li', '', h)); });
+            box.append(ul);
+            verdictEl.append(box);
+            runBtn.disabled = false;
+            copyBtn.disabled = false;
+          }
+        }
+
+        function copyResults() {
+          var lines = ['Lanthanum OS 接続診断', 'URL: ' + location.href, ''];
+          lastResults.forEach(function (r) {
+            var labels = { ok: '成功', warn: '注意', fail: '失敗', info: '情報' };
+            lines.push('[' + (labels[r.status] || r.status) + '] ' + r.title + ' — ' + (r.summary || ''));
+            (r.details || []).forEach(function (d) { lines.push('  - ' + d); });
+            lines.push('');
+          });
+          var text = lines.join('\n');
+          var done = function () {
+            copyBtn.textContent = 'コピーしました';
+            setTimeout(function () { copyBtn.textContent = '結果をコピー'; }, 1800);
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+          } else {
+            fallbackCopy(text, done);
+          }
+        }
+
+        function fallbackCopy(text, done) {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.append(ta);
+          ta.select();
+          try { document.execCommand('copy'); done(); } catch (e) {}
+          ta.remove();
+        }
+
+        runBtn.addEventListener('click', runAll);
+        copyBtn.addEventListener('click', copyResults);
+        runAll();
+      })();
+    </script>
+  </body>
+</html>
