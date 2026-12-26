@@ -55,6 +55,7 @@ import { securityHeaderLines } from './security-headers.js';
 import { options as wispOptions } from './wisp/server/options.js';
 import * as wispLogging from './wisp/logging.js';
 import { WISP_PATH } from './wisp-path.js';
+import { recordWispAccepted, recordWispRejection } from './wisp-diag.js';
 
 // The vendored wisp server logs every connection and destination at info
 // level. Destinations are the visitor's browsing history: keep warnings
@@ -343,8 +344,9 @@ export function createWispGateway({
 
   function handleUpgrade(req, socket, head) {
     if (!isWispPath(req)) return false;
-    const reject = (status, headers = {}) => {
+    const reject = (status, headers = {}, reason = '') => {
       count(`wisp_upgrade_rejected_${status}`);
+      recordWispRejection(status, reason);
       const extra = Object.entries(headers).map(([name, value]) => `${name}: ${value}\r\n`).join('');
       const security = securityHeaderLines().join('\r\n');
       socket.end(
@@ -354,7 +356,7 @@ export function createWispGateway({
       setTimeout(() => socket.destroy(), 1000).unref();
     };
     if (closed) {
-      reject(503);
+      reject(503, {}, 'server closing');
       return true;
     }
     // Operator diagnostic: the forwarding headers and the
@@ -374,11 +376,16 @@ export function createWispGateway({
     }
     if (!isSameSiteRequest(req, trustedProxy, trustedProxySources) &&
         !isAllowedOrigin(req, allowedOrigins)) {
-      reject(403);
+      warnLimited(
+        'wisp-upgrade-same-site-403',
+        'Wisp upgrade rejected (403): Origin does not match the request host. ' +
+          'Behind a reverse proxy, set TRUSTED_PROXY and preserve Host (or send X-Forwarded-Host).',
+      );
+      reject(403, {}, 'Origin does not match the request host (TRUSTED_PROXY / Host)');
       return true;
     }
     if (total >= limits.maxWispConnectionsTotal) {
-      reject(503);
+      reject(503, {}, 'total WebSocket connection limit reached');
       return true;
     }
     const key = clientKey(req, trustedProxy, trustedProxySources);
@@ -386,18 +393,24 @@ export function createWispGateway({
     if (open && open.size >= effectiveCap(
       limits.maxWispConnectionsPerClient, total, limits.maxWispConnectionsTotal,
     )) {
-      reject(429);
+      reject(429, {}, 'per-client WebSocket connection limit reached');
       return true;
     }
     if (!isWebSocketUpgrade(req)) {
-      reject(400);
+      warnLimited(
+        'wisp-upgrade-headers-400',
+        'Wisp upgrade rejected (400): Upgrade/Connection headers are missing. ' +
+          'The reverse proxy must forward WebSocket upgrades to /browser/wisp/.',
+      );
+      reject(400, {}, 'missing WebSocket Upgrade/Connection headers (reverse proxy)');
       return true;
     }
     if (limiter && !limiter.take(key)) {
-      reject(429, { 'Retry-After': String(limiter.retryAfterSeconds(key)) });
+      reject(429, { 'Retry-After': String(limiter.retryAfterSeconds(key)) }, 'rate limit');
       return true;
     }
     count('wisp_upgrade_accepted');
+    recordWispAccepted();
     track(key, socket);
     routeRequest(req, socket, head, {
       allowLocalTargets,

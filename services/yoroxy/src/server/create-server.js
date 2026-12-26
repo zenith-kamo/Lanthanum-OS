@@ -50,6 +50,7 @@ import { warnLimited } from './log-limit.js';
 import { WISP_PATH } from './wisp-path.js';
 import { isBasePath } from './base-path.js';
 import { createSiteHandler } from './site-static.js';
+import { createWispDiagHandler, isWispDiagPath } from './wisp-diag.js';
 import {
   createTerminalFetchHandler,
   isTerminalFetchPath,
@@ -166,6 +167,9 @@ export function createServer({
   // curl bridge for the Lanthanum Terminal: available in every mode. The
   // handler itself only accepts same-origin, null (file:) and allowed origins.
   const handleTerminalFetch = createTerminalFetchHandler({ allowedOrigins });
+  // Read-only WebSocket upgrade diagnostics for clients without DevTools
+  // or server console access (/help.html).
+  const handleWispDiag = createWispDiagHandler({ trustedProxy, local });
   // Wisp carries the proxied traffic over one WebSocket per shell. Who may
   // reach loopback / private destinations through it is decided per
   // connection in wisp-gateway.js; local mode and tests may allow it for
@@ -212,6 +216,10 @@ export function createServer({
     try {
       if (handleTerminalFetch && isTerminalFetchPath(req)) {
         handleTerminalFetch(req, res).catch((err) => handleRoutingError(err, res, req));
+        return;
+      }
+      if (isWispDiagPath(req)) {
+        handleWispDiag(req, res);
         return;
       }
       if (handleSite) {

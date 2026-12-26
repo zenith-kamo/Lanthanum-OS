@@ -289,6 +289,35 @@
                 };
                 ws.onerror = function () { /* close ハンドラーで確定させます */ };
               });
+              if (wispRes.status === 'fail') {
+                try {
+                  var dres = await fetchTimeout(activeBase + '/api/wisp-diag', { cache: 'no-store' }, 6000);
+                  if (dres.ok) {
+                    var diag = await dres.json();
+                    wispRes.details.push(
+                      'サーバー側の状態: TRUSTED_PROXY=' + diag.trustedProxy +
+                      ' / モード=' + diag.mode +
+                      ' / これまで受理 ' + diag.acceptedCount + ' 件・拒否 ' + diag.rejectedCount + ' 件'
+                    );
+                    if (diag.lastRejection) {
+                      var rej = diag.lastRejection;
+                      var ago = Math.round((rej.ageMs || 0) / 1000);
+                      wispRes.details.push('直近の拒否: HTTP ' + rej.status + '（' + (rej.reason || '理由不明') + '、' + ago + ' 秒前）');
+                      wispRes.summary += ' サーバーが HTTP ' + rej.status + ' で拒否しています。';
+                      wispRes.serverRejection = rej;
+                    } else {
+                      wispRes.details.push('直近 30 秒の拒否記録はありません ＝ WebSocket のリクエストがサーバーに届く前に切られています。');
+                      wispRes.noServerRecord = true;
+                    }
+                  } else if (dres.status === 404) {
+                    wispRes.details.push('サーバー診断 API がありません（サーバーが古い可能性があります）。');
+                  } else {
+                    wispRes.details.push('サーバー診断 API を取得できませんでした（HTTP ' + dres.status + '）。');
+                  }
+                } catch (e) {
+                  wispRes.details.push('サーバー診断 API を取得できませんでした（' + (e && e.message ? e.message : e) + '）。');
+                }
+              }
               record('wisp', 'Wisp WebSocket（プロキシ通信）', wispRes);
             }
           } else {
@@ -378,7 +407,27 @@
               hints.push('Scramjet / libcurl のファイルが取得できていません。サーバーのファイル構成かプロキシのパス設定を確認してください。');
             }
             if (found.wisp && found.wisp.status === 'fail') {
-              hints.push('ブラウザーとサーバーの WebSocket（/browser/wisp/）が通りません。リバースプロキシの Upgrade / Connection ヘッダー、HTTPS 証明書、TRUSTED_PROXY、Host 設定を確認してください。');
+              if (found.wisp.serverRejection) {
+                var wsStatus = found.wisp.serverRejection.status;
+                if (wsStatus === 403) {
+                  hints.push('サーバーが Wisp 接続を 403 で拒否しています（Origin と Host の不一致）。起動コマンドを TRUSTED_PROXY=1 npm start にし、リバースプロキシで Host / X-Forwarded-Host を元のドメインのまま渡してください。');
+                } else if (wsStatus === 400) {
+                  hints.push('サーバーが Wisp 接続を 400 で拒否しています（Upgrade / Connection ヘッダーが届いていない）。リバースプロキシで WebSocket の Upgrade 転送（proxy_http_version 1.1、Upgrade / Connection ヘッダー）を有効にしてください。');
+                } else if (wsStatus === 429) {
+                  hints.push('サーバーが Wisp 接続を 429 で拒否しています（接続数またはレート制限）。少し待って再実行するか、他のタブで開いている Lanthanum OS を閉じてください。');
+                } else if (wsStatus === 503) {
+                  hints.push('サーバーが Wisp 接続を 503 で拒否しています（サーバー再起動中か接続数上限）。少し待って再実行してください。');
+                } else {
+                  hints.push('サーバーが Wisp 接続を HTTP ' + wsStatus + ' で拒否しています。');
+                }
+                if (found.wisp.details && /TRUSTED_PROXY=0/.test(found.wisp.details.join(' '))) {
+                  hints.push('TRUSTED_PROXY が 0 のままです。起動コマンドを TRUSTED_PROXY=1 npm start に変更して再起動してください。');
+                }
+              } else if (found.wisp.noServerRecord) {
+                hints.push('Wisp 接続はサーバーに届く前に切れています（サーバー側に拒否記録なし）。リバースプロキシが WebSocket の Upgrade を転送していない可能性が高いです。nginx なら対象 location に proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade"; を追加してください。直らない場合は Safari 以外のブラウザーや別回線（テザリング）でも試してください。');
+              } else {
+                hints.push('ブラウザーとサーバーの WebSocket（/browser/wisp/）が通りません。リバースプロキシの Upgrade / Connection ヘッダー、HTTPS 証明書、TRUSTED_PROXY、Host 設定を確認してください。');
+              }
             }
             if (found.curl && found.curl.status !== 'ok') {
               var d = (found.curl.details || []).join(' ');
