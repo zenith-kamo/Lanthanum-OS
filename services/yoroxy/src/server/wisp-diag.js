@@ -13,13 +13,27 @@ const RECENT_MS = 30_000;
 const state = {
   acceptedCount: 0,
   rejectedCount: 0,
+  plainRequestCount: 0,
   lastAcceptedAt: 0,
+  lastPlainRequestAt: 0,
   lastRejection: null,
 };
 
 export function recordWispAccepted() {
   state.acceptedCount += 1;
   state.lastAcceptedAt = Date.now();
+}
+
+/*
+ * A request to the Wisp path that arrived as plain HTTP, not as a
+ * WebSocket upgrade (no Connection: Upgrade). Node only emits `upgrade`
+ * when both headers are intact, so without this counter such a request
+ * looks identical to one that never arrived - typically a reverse proxy
+ * that forwarded the URL but dropped the upgrade headers.
+ */
+export function recordWispPlainRequest() {
+  state.plainRequestCount += 1;
+  state.lastPlainRequestAt = Date.now();
 }
 
 export function recordWispRejection(status, reason) {
@@ -56,7 +70,9 @@ export function createWispDiagHandler({ trustedProxy = 0, local = false } = {}) 
       trustedProxy,
       acceptedCount: state.acceptedCount,
       rejectedCount: state.rejectedCount,
+      plainRequestCount: state.plainRequestCount,
       lastAcceptedAgeMs: state.lastAcceptedAt ? now - state.lastAcceptedAt : null,
+      lastPlainRequestAgeMs: state.lastPlainRequestAt ? now - state.lastPlainRequestAt : null,
       lastRejection: recentRejection,
     });
     res.statusCode = 200;

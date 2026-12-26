@@ -50,7 +50,7 @@ import { warnLimited } from './log-limit.js';
 import { WISP_PATH } from './wisp-path.js';
 import { isBasePath } from './base-path.js';
 import { createSiteHandler } from './site-static.js';
-import { createWispDiagHandler, isWispDiagPath } from './wisp-diag.js';
+import { createWispDiagHandler, isWispDiagPath, recordWispPlainRequest } from './wisp-diag.js';
 import {
   createTerminalFetchHandler,
   isTerminalFetchPath,
@@ -221,6 +221,12 @@ export function createServer({
       if (isWispDiagPath(req)) {
         handleWispDiag(req, res);
         return;
+      }
+      // A plain HTTP request to the Wisp path means the upgrade headers
+      // never reached us (typically dropped by a reverse proxy). Count
+      // it so /help.html can tell it apart from "never arrived".
+      if (typeof req.url === 'string' && req.url.split('?')[0] === WISP_PATH) {
+        recordWispPlainRequest();
       }
       if (handleSite) {
         let pathname = null;

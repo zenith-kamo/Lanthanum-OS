@@ -301,11 +301,16 @@
                     var diag = await dres.json();
                     var accDelta = diagBefore ? (diag.acceptedCount - diagBefore.acceptedCount) : null;
                     var rejDelta = diagBefore ? (diag.rejectedCount - diagBefore.rejectedCount) : null;
+                    var plainDelta = diagBefore && typeof diag.plainRequestCount === 'number' && typeof diagBefore.plainRequestCount === 'number'
+                      ? diag.plainRequestCount - diagBefore.plainRequestCount : null;
+                    var hasPlain = typeof diag.plainRequestCount === 'number';
                     wispRes.details.push(
                       'サーバー側の状態: TRUSTED_PROXY=' + diag.trustedProxy +
                       ' / モード=' + diag.mode +
-                      ' / これまで受理 ' + diag.acceptedCount + ' 件・拒否 ' + diag.rejectedCount + ' 件' +
-                      (accDelta !== null ? '（この診断の前後で 受理 +' + accDelta + '・拒否 +' + rejDelta + '）' : '')
+                      ' / これまで 受理 ' + diag.acceptedCount + '・拒否 ' + diag.rejectedCount +
+                      (hasPlain ? '・通常 HTTP として到着 ' + diag.plainRequestCount : '') + ' 件' +
+                      (accDelta !== null ? '（この診断の前後で 受理 +' + accDelta + '・拒否 +' + rejDelta +
+                        (plainDelta !== null ? '・通常 HTTP +' + plainDelta : '') + '）' : '')
                     );
                     if (rejDelta !== null && rejDelta > 0 && diag.lastRejection) {
                       var rej = diag.lastRejection;
@@ -317,8 +322,11 @@
                       wispRes.details.push('この診断の接続はサーバーが受理しました（WebSocket の 101 応答を返しています）。接続はその直後に切れています。');
                       wispRes.details.push('サーバーまでは届いており、プロキシがアップグレード後の通信（トンネル）を中継できていないか、応答をバッファーしてタイムアウトさせています。');
                       wispRes.acceptedThenDropped = true;
-                    } else if (rejDelta === 0) {
-                      wispRes.details.push('この診断の前後でサーバー側の受理・拒否はどちらも 0 件 ＝ WebSocket のリクエストがサーバーの WebSocket 処理に届く前に切られています。');
+                    } else if (plainDelta !== null && plainDelta > 0) {
+                      wispRes.details.push('この診断の接続は、WebSocket のアップグレードではなく通常の HTTP リクエストとしてサーバーに届いています（Upgrade / Connection ヘッダーが途中のプロキシで落とされています）。');
+                      wispRes.plainHttpOnly = true;
+                    } else if (rejDelta === 0 && (plainDelta === null || plainDelta === 0)) {
+                      wispRes.details.push('この診断の前後でサーバー側の受理・拒否・通常 HTTP 到着はどれも増えていません ＝ WebSocket のリクエストがサーバーに届く前に切られています。');
                       wispRes.noServerRecord = true;
                     } else if (diag.lastRejection) {
                       var rej2 = diag.lastRejection;
@@ -342,6 +350,40 @@
             }
           } else {
             record('wisp', 'Wisp WebSocket（プロキシ通信）', { status: 'warn', summary: '接続先がないため確認できません。', details: [] });
+          }
+
+          /* 4b. 一般の WebSocket 疎通（参考） */
+          var echoRes = await new Promise(function (resolve) {
+            var done = false;
+            var wsEcho = null;
+            var t = setTimeout(function () {
+              if (done) return;
+              done = true;
+              try { if (wsEcho) wsEcho.close(); } catch (e) {}
+              resolve({ status: 'warn', summary: 'タイムアウトしました。', details: ['URL: wss://echo.websocket.org/', '8 秒以内に接続できませんでした。'] });
+            }, 8000);
+            function fin(r) {
+              if (done) return;
+              done = true;
+              clearTimeout(t);
+              try { if (wsEcho && wsEcho.readyState <= 1) wsEcho.close(); } catch (e) {}
+              resolve(r);
+            }
+            try { wsEcho = new WebSocket('wss://echo.websocket.org/'); } catch (e) {
+              fin({ status: 'warn', summary: 'WebSocket を開始できませんでした。', details: ['URL: wss://echo.websocket.org/', String(e)] });
+              return;
+            }
+            wsEcho.onopen = function () {
+              fin({ status: 'ok', summary: '一般の WebSocket サーバーには接続できました（この端末・回線の WebSocket 自体は使えます）。', details: ['URL: wss://echo.websocket.org/'] });
+            };
+            wsEcho.onclose = function (ev) {
+              fin({ status: 'warn', summary: '一般の WebSocket にも接続できませんでした（close code ' + ev.code + '）。', details: ['URL: wss://echo.websocket.org/', '端末・回線・フィルターが WebSocket 全体を遮断している可能性があります。'] });
+            };
+            wsEcho.onerror = function () { /* close で確定 */ };
+          });
+          record('echo-ws', '一般の WebSocket 疎通（参考）', echoRes);
+          if (echoRes.status === 'ok' && found.wisp && found.wisp.status === 'fail') {
+            found.wisp.generalWsOk = true;
           }
 
           /* 5. curl ブリッジ */
@@ -443,9 +485,14 @@
                 if (found.wisp.details && /TRUSTED_PROXY=0/.test(found.wisp.details.join(' '))) {
                   hints.push('TRUSTED_PROXY が 0 のままです。起動コマンドを TRUSTED_PROXY=1 npm start に変更して再起動してください。');
                 }
+              } else if (found.wisp.plainHttpOnly) {
+                hints.push('WebSocket のリクエストが、Upgrade ヘッダーのない普通の HTTP としてサーバーに届いています。途中のリバースプロキシが WebSocket の Upgrade / Connection ヘッダーを落としている状態です。そのプロキシで WebSocket 対応（Upgrade 転送）を有効にしてください。');
               } else if (found.wisp.acceptedThenDropped) {
                 hints.push('WebSocket はサーバーに受理されましたが、その直後に切れています。サーバーからブラウザーまで戻るトンネルが途中（リバースプロキシや回線）で切られている状態です。proxy_read_timeout などのタイムアウト、バッファリング設定、回線の WebSocket 制限を確認してください。別の回線やテザリングで試すと切り分けできます。');
               } else if (found.wisp.noServerRecord) {
+                if (found.wisp.generalWsOk) {
+                  hints.push('この端末・回線では一般の WebSocket は使えますが、このサイトの /browser/wisp/ だけサーバーに届いていません。プロキシ・ドメイン経由の経路（DNS の AAAA レコード、プロキシの WebSocket 設定、セキュリティソフト）を確認してください。');
+                }
                 hints.push('Wisp 接続はサーバーに届く前に切れています（サーバー側に受理・拒否の記録なし）。リバースプロキシが WebSocket の Upgrade を転送していない可能性が高いです。nginx なら対象 location に proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade"; を追加してください。直らない場合は Safari 以外のブラウザーや別回線（テザリング）でも試してください。');
               } else {
                 hints.push('ブラウザーとサーバーの WebSocket（/browser/wisp/）が通りません。リバースプロキシの Upgrade / Connection ヘッダー、HTTPS 証明書、TRUSTED_PROXY、Host 設定を確認してください。');
