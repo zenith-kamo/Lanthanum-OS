@@ -31,6 +31,8 @@
     SW_SCRIPT: '/browser/sw.js',
     SW_SCOPE: '/browser/',
     PROXY_PREFIX: '/browser/sj/',
+    /* Ultraviolet's own proxy prefix (below its /browser/uv/ worker scope). */
+    UV_PROXY_PREFIX: '/browser/uv/service/',
     WISP_PATH: '/browser/wisp/',
     SW_READY_TIMEOUT_MS: 5000,
     /* controller prewarm: idle time after this delay, forced by the timeout */

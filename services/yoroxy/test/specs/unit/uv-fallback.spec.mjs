@@ -298,3 +298,115 @@ describe('Browser engine setting', () => {
     assert.equal(corrupted.settings.getEngineParam(), '');
   });
 });
+
+/* The XOR codec the vendored uv.config.js selects (Ultraviolet.codec.xor),
+ * written out here so the shell's codec can be compared against the
+ * algorithm the worker uses. */
+const UV_XOR = {
+  encode(value) {
+    let out = '';
+    for (let i = 0; i < value.length; i++) {
+      out += i % 2 ? String.fromCharCode(value.charCodeAt(i) ^ 2) : value[i];
+    }
+    return encodeURIComponent(out);
+  },
+};
+
+function loadUrlUtils() {
+  const win = { document: { baseURI: 'https://proxy.example/browser/container.html' } };
+  const context = vm.createContext({
+    window: win, document: win.document, URL, URLSearchParams,
+    encodeURIComponent, decodeURIComponent,
+  });
+  for (const rel of ['assets/js/common/config.js', 'assets/js/common/url-utils.js']) {
+    vm.runInContext(fs.readFileSync(new URL(rel, PUBLIC), 'utf8'), context, { filename: rel });
+  }
+  return win.Yoroxy;
+}
+
+describe('Ultraviolet proxied URLs in the shell', () => {
+  it('ultravioletPath() uses the UV prefix and the XOR codec on the whole URL', () => {
+    const Y = loadUrlUtils();
+    assert.equal(Y.config.UV_PROXY_PREFIX, '/browser/uv/service/');
+    const real = 'https://example.com/a b?x=1&y=a%20b#frag';
+    assert.equal(
+      Y.url.ultravioletPath(real),
+      '/browser/uv/service/' + UV_XOR.encode(new URL(real).href),
+    );
+    assert.equal(
+      Y.url.ultravioletPath('https://example.com/'),
+      '/browser/uv/service/' + UV_XOR.encode('https://example.com/'),
+    );
+  });
+
+  it('decodeProxyPath() and fromLocation() recover the real URL', () => {
+    const Y = loadUrlUtils();
+    for (const real of [
+      'https://example.com/',
+      'https://example.com/a%20b/c?x=1&y=2#section',
+      'http://sub.example.org:8080/path?q=a+b#top',
+      'https://example.com/%E6%97%A5%E6%9C%AC%E8%AA%9E?q=a%20b',
+    ]) {
+      const u = new URL(Y.url.ultravioletPath(real), 'https://proxy.example');
+      assert.equal(Y.url.decodeProxyPath(u.pathname, u.search, u.hash), new URL(real).href, real);
+      assert.deepEqual(
+        JSON.parse(JSON.stringify(Y.url.fromLocation(u.href))),
+        { kind: 'web', url: new URL(real).href },
+        real,
+      );
+    }
+  });
+
+  it('a raw query or fragment the browser appended stays in its place', () => {
+    const Y = loadUrlUtils();
+    const encoded = UV_XOR.encode('https://example.com/form');
+    const path = '/browser/uv/service/' + encoded;
+    assert.equal(
+      Y.url.decodeProxyPath(path, '?q=hello&page=2', ''),
+      'https://example.com/form?q=hello&page=2',
+    );
+    assert.equal(
+      Y.url.decodeProxyPath(path, '', '#bottom'),
+      'https://example.com/form#bottom',
+    );
+  });
+
+  it('a malformed, empty or non-http proxied path is undecodable, not a web URL', () => {
+    const Y = loadUrlUtils();
+    const bad = [
+      '/browser/uv/service/%E0%A4%A',
+      '/browser/uv/service/',
+      '/browser/uv/service/not-a-url',
+      '/browser/uv/service/' + UV_XOR.encode('javascript:alert(1)'),
+      '/browser/uv/service/' + UV_XOR.encode('data:text/html,hi'),
+    ];
+    for (const pathname of bad) {
+      const href = 'https://proxy.example' + pathname;
+      assert.equal(Y.url.decodeProxyPath(pathname, '', ''), null, pathname);
+      assert.deepEqual(
+        JSON.parse(JSON.stringify(Y.url.fromLocation(href))),
+        { kind: 'web', url: href, undecodable: true },
+        pathname,
+      );
+    }
+    // Files under /browser/uv/ that are not proxied paths stay ordinary URLs.
+    const asset = 'https://proxy.example/browser/uv/uv.bundle.js';
+    assert.equal(Y.url.decodeProxyPath('/browser/uv/uv.bundle.js', '', ''), null);
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(Y.url.fromLocation(asset))),
+      { kind: 'web', url: asset },
+    );
+  });
+
+  it('canFallback() follows the forced engine parameter', () => {
+    const auto = loadFallback();
+    assert.equal(auto.fallback.canFallback(), true);
+    const uv = loadFallback({ baseURI: 'https://proxy.example/browser/container.html?engine=uv' });
+    assert.equal(uv.fallback.canFallback(), true);
+    const scramjet = loadFallback({
+      baseURI: 'https://proxy.example/browser/container.html?engine=scramjet',
+    });
+    assert.equal(scramjet.fallback.canFallback(), false);
+  });
+});
+

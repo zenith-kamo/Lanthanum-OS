@@ -78,6 +78,7 @@
     }
   });
   var fallback = Y.containerFallback.create();
+  var ultraviolet = Y.containerUltraviolet.create();
   var HORIZON_PREFERENCES_KEY = 'lanthanum:horizon:preferences';
   var isLanthanumInterface =
     new URL(global.location.href).searchParams.get('lanthanum') === '1';
@@ -127,6 +128,7 @@
     content: contentEl,
     scramjet: scramjet,
     fallback: fallback,
+    ultraviolet: ultraviolet,
     defaultZoom: function () { return horizonPreferences.defaultZoom; }
   });
   var uiFrame = $('ui');

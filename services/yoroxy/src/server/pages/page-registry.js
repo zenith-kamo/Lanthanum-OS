@@ -58,6 +58,7 @@ const PAGE_NEEDS = Object.freeze({
   'uv.html': { frames: true, worker: true },
   'horizon-ui.html': { framed: true },
   'internal/controller-host.html': { wasm: true, worker: true, framed: true, dataConnect: true },
+  'internal/uv-host.html': { worker: true, framed: true },
   'internal/newtab.html': { worker: true, framed: true },
   'internal/error.html': { framed: true },
   'internal/settings.html': { framed: true },

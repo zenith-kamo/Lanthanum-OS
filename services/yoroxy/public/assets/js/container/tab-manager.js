@@ -574,8 +574,8 @@
               fn(value);
             }
 
-            /* The load has been handed to the frame (Scramjet or the
-             * Ultraviolet fallback page). Until this point a load or
+            /* The load has been handed to the frame (Scramjet or
+             * Ultraviolet). Until this point a load or
              * same-document step in the tab is the page's own navigation,
              * and it supersedes this delayed one (onLoad, watchNavigation,
              * tab-sync-poller.js); from here, loads are this navigation's
@@ -596,7 +596,8 @@
 
             function loadFallback(failure) {
               if (settled) return;
-              if (fallbackTried || !opts.fallback) {
+              if (fallbackTried || !opts.ultraviolet || !opts.fallback ||
+                  !opts.fallback.canFallback()) {
                 finish(reject, failure);
                 return;
               }
@@ -605,34 +606,22 @@
                 clearTimeout(timer);
                 timer = null;
               }
-              var opening;
+              /* Ultraviolet loads into this tab's own iframe through the
+               * Ultraviolet worker, so the container's tab and toolbar UI
+               * stays in place instead of switching to a separate page. */
+              var loading;
               try {
-                opening = opts.fallback.open(url);
+                loading = opts.ultraviolet.navigate(tab, url, function () {
+                  return !tab.closed && tab.navToken === token;
+                });
               } catch (err) {
                 finish(reject, failure);
                 return;
               }
-              Promise.resolve(opening).then(function (where) {
-                if (where === 'none') {
-                  finish(reject, failure);
-                  return;
-                }
-                if (where === 'self' && !tab.closed && tab.navToken === token) {
-                  var target = Y.url.abs('/browser/uv.html?lanthanum=1&goto=' +
-                    encodeURIComponent(url));
-                  var loaded = false;
-                  try {
-                    var win = tab.iframe.contentWindow;
-                    if (win && win.location.href !== 'about:blank') {
-                      win.location.assign(target);
-                      loaded = true;
-                    }
-                  } catch (err) { loaded = false; }
-                  if (!loaded) tab.iframe.src = target;
-                }
+              Promise.resolve(loading).then(function () {
                 handed();
-              }, function () {
-                finish(reject, failure);
+              }, function (err) {
+                finish(reject, err || failure);
               });
             }
 

@@ -5,6 +5,7 @@
  *   internalPath()   descriptor          -> real path of an internal page
  *   fromLocation()   iframe location     -> { kind, url } for display
  *   proxyPath()      real URL + frame prefix -> proxied path
+ *   ultravioletPath() real URL -> Ultraviolet proxied path
  *   stripPassword()  URL -> the form that may be shown (no password)
  *   appOrigin()      this app's origin (correct inside about:blank too)
  *
@@ -15,7 +16,9 @@
  * URL the launcher sets, via document.baseURI.
  *
  * proxyPath(), decodeProxyPath() and the proxied branch of
- * fromLocation() need common/url-codec.js loaded before this file;
+ * fromLocation() need common/url-codec.js loaded before this file (the
+ * Ultraviolet branch of decodeProxyPath() carries its own XOR codec
+ * and needs no other file);
  * resolve(), internalPath(), stripPassword(), hostOf() and appOrigin()
  * do not. A bundle that only resolves address-bar input (the new-tab
  * page) therefore carries no codec, and decodeProxyPath() there
@@ -382,6 +385,59 @@
       (hash ? '#' + Y.urlCodec.encode(hash.slice(1)) : '');
   }
 
+  /*
+   * Ultraviolet's proxied URLs ({UV_PROXY_PREFIX}{encoded URL}) use the
+   * XOR codec the vendored uv.config.js selects (Ultraviolet.codec.xor):
+   * every other character is XORed with 2, then the result is
+   * percent-encoded. The whole real URL (fragment included) goes
+   * through the codec, and the browser appends a raw query or fragment
+   * after it when a proxied page navigates or submits a GET form, so
+   * decoding splits at the first '?' (as the vendored codec does) and
+   * keeps whatever follows it unchanged.
+   */
+  function uvXor(text) {
+    var out = '';
+    for (var i = 0; i < text.length; i++) {
+      out += i % 2 ? String.fromCharCode(text.charCodeAt(i) ^ 2) : text.charAt(i);
+    }
+    return out;
+  }
+
+  function uvEncode(text) {
+    if (!text) return text;
+    return encodeURIComponent(uvXor(String(text)));
+  }
+
+  /* The decoded string, or null when the percent-encoding is malformed. */
+  function uvDecode(value) {
+    if (!value) return value;
+    var parts = String(value).split('?');
+    var head = parts.shift();
+    var decoded;
+    try {
+      decoded = decodeURIComponent(head);
+    } catch (err) {
+      return null;
+    }
+    var out = uvXor(decoded);
+    return parts.length ? out + '?' + parts.join('?') : out;
+  }
+
+  function uvProxyPrefix() {
+    var prefix = (Y.config && Y.config.UV_PROXY_PREFIX) || '/browser/uv/service/';
+    return prefix.charAt(0) === '/' ? prefix : '/' + prefix;
+  }
+
+  function isUvProxyPath(pathname) {
+    return typeof pathname === 'string' && pathname.indexOf(uvProxyPrefix()) === 0;
+  }
+
+  /* The Ultraviolet path for a real URL (the same path its
+   * rewriteUrl() writes, without the origin). */
+  function ultravioletPath(url) {
+    return uvProxyPrefix() + uvEncode(new URL(url).href);
+  }
+
   var PROXY_PATH_RE = null;
   function proxyPathRe() {
     if (!PROXY_PATH_RE) {
@@ -401,13 +457,31 @@
    */
   var MAX_PROXIED_PART = 64 * 1024;
 
-  /* The real URL inside a proxied path, or null when it is not one:
-   * not a proxied shape, past the length cap, malformed, or decoding
-   * to something that is not an http(s) URL. */
+  /* The real URL inside a proxied path (Scramjet's or Ultraviolet's), or
+   * null when it is not one: not a proxied shape, past the length cap,
+   * malformed, or decoding to something that is not an http(s) URL. */
   function decodeProxyPath(pathname, search, hash) {
     if (typeof pathname !== 'string' || pathname.length > MAX_PROXIED_PART ||
         (search && search.length > MAX_PROXIED_PART) ||
         (hash && hash.length > MAX_PROXIED_PART)) return null;
+    var uvPrefix = uvProxyPrefix();
+    if (pathname.indexOf(uvPrefix) === 0) {
+      var uvEncoded = pathname.slice(uvPrefix.length);
+      if (!uvEncoded) return null;
+      var uvFull = uvEncoded + (search || '');
+      if (uvFull.length > MAX_PROXIED_PART) return null;
+      try {
+        var uvDecoded = uvDecode(uvFull);
+        if (!uvDecoded) return null;
+        /* A fragment the browser appended to the proxied location stays
+         * in fragment position (the same reading uv-app.js uses). */
+        var uvParsed = new URL(uvDecoded + (hash || ''));
+        if (uvParsed.protocol !== 'http:' && uvParsed.protocol !== 'https:') return null;
+        return uvParsed.href;
+      } catch (err) {
+        return null;
+      }
+    }
     var m = proxyPathRe().exec(pathname);
     if (!m || m[1].length > MAX_PROXIED_PART) return null;
     try {
@@ -524,7 +598,7 @@
       }
       var decoded = decodeProxyPath(u.pathname, u.search, u.hash);
       if (decoded) return { kind: 'web', url: decoded };
-      if (proxyPathRe().test(u.pathname)) {
+      if (proxyPathRe().test(u.pathname) || isUvProxyPath(u.pathname)) {
         return { kind: 'web', url: href, undecodable: true };
       }
     }
@@ -593,6 +667,7 @@
     resolve: resolve,
     internalPath: internalPath,
     proxyPath: proxyPath,
+    ultravioletPath: ultravioletPath,
     decodeProxyPath: decodeProxyPath,
     fromLocation: fromLocation,
     stripPassword: stripPassword,

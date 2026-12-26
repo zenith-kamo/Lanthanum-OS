@@ -6,21 +6,22 @@
  * for), trying to start the controller before the navigation would only
  * stall for the whole controller budget. A short WebSocket preflight tells
  * the two cases apart: an open socket means Wisp is reachable and Scramjet
- * should be used as usual; an error, close or timeout means the browser
- * switches to /browser/uv.html for this navigation.
+ * should be used as usual; an error, close or timeout means this
+ * navigation uses Ultraviolet instead (container-ultraviolet.js loads it
+ * in the tab iframe of this same shell, so the browser UI is unchanged).
  *
  * The preflight result is cached briefly so one broken Wisp does not make
  * every navigation wait for the timeout again. ?engine=uv on the container
  * URL skips the probe and uses Ultraviolet directly; ?engine=scramjet turns
  * the fallback off so only Scramjet is used (the engine chosen in Settings).
  *
- * open(url) hands the fallback request to the parent frame as a
- * postMessage and waits briefly for an acknowledgement. The Lanthanum
- * Browser application answers for its own child frame and replaces that
- * frame with the Ultraviolet page. Without an acknowledgement (the shell
- * is top-level or embedded by something else) the caller loads the
- * Ultraviolet page into the tab iframe itself, or the top-level shell
- * replaces its document.
+ * open(url) and ultravioletPage(url) are the earlier hand-off to the
+ * separate /browser/uv.html page: open() asks the parent frame to replace
+ * itself (a postMessage acknowledged by the Lanthanum Browser application)
+ * and otherwise replaces the top-level document with ultravioletPage().
+ * The shell no longer calls them for its own tabs; they stay for callers
+ * that still want that page. canFallback() says whether Ultraviolet may be
+ * used at all for this container URL (Scramjet was not forced).
  */
 (function (global) {
   'use strict';
@@ -127,6 +128,12 @@
       return probing.then(function (ok) { return !ok; });
     }
 
+    /* True when Ultraviolet may be used for this container URL: the engine
+     * was not forced to Scramjet (?engine=scramjet). */
+    function canFallback() {
+      return forcedEngine() !== 'scramjet';
+    }
+
     function ultravioletPage(url) {
       return Y.url.abs('/browser/uv.html?lanthanum=1&goto=' + encodeURIComponent(url));
     }
@@ -180,7 +187,7 @@
       });
     }
 
-    return { shouldFallback: shouldFallback, open: open };
+    return { shouldFallback: shouldFallback, canFallback: canFallback, open: open };
   }
 
   Y.containerFallback = { create: create };

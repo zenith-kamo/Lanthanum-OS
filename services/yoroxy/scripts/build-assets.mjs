@@ -117,6 +117,7 @@ export const PAGES = [
       'assets/js/container/bridge-internal.js',
       'assets/js/container/container-scramjet.js',
       'assets/js/container/container-fallback.js',
+      'assets/js/container/container-ultraviolet.js',
       'assets/js/container/tab-view.js',
       'assets/js/container/toast-registry.js',
       'assets/js/container/container.js',
@@ -165,6 +166,18 @@ export const PAGES = [
       'assets/js/common/url-codec.js',
       'assets/js/container/scramjet-patch.js',
       'assets/js/container/controller-host.js',
+      'assets/js/common/boot-seal.js',
+    ],
+  },
+  {
+    html: 'internal/uv-host.html',
+    name: 'uv-host',
+    vendored: [
+      '/browser/uv/bare-mux.js',
+    ],
+    css: [],
+    js: [
+      'assets/js/container/uv-host.js',
       'assets/js/common/boot-seal.js',
     ],
   },

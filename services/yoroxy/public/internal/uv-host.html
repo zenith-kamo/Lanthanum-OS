@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Yoroxy Ultraviolet host</title>
+</head>
+<body>
+  <noscript><p>Yoroxy needs JavaScript to run. Enable JavaScript for this site and reload the page.</p></noscript>
+  <!--
+    Hosts the Ultraviolet service worker registration and the bare-mux
+    transport connection for the shell. The shell itself may run in an
+    about:blank window, which has no service-worker client of its own, and
+    the Ultraviolet worker needs a same-origin window to hand it the
+    bare-mux port. The shell reaches this document same-origin through
+    window.__yoroxyUVHost (see container/uv-host.js).
+  -->
+  <script src="/browser/uv/bare-mux.js"></script>
+  <script src="/browser/assets/dist/uv-host.js?v=66cbf9de7f96"></script>
+</body>
+</html>
