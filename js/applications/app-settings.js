@@ -110,16 +110,13 @@ function appSettingsPane(state, redraw) {
         ],
         engine,
         (value) => {
-          const main = seg.closest('main');
-          const focused = !!document.activeElement?.closest('.seg');
           try {
             LanthanumBrowserSettings.saveEngine(value);
           } catch (e) {
-            report(main, e);
+            report(seg.closest('main'), e);
             return false;
           }
-          redraw();
-          if (focused) main?.querySelector('.seg-item.on')?.focus({ preventScroll: true });
+          /* 表示を描き直すとインジケーターの動きが途切れるので、ここでは redraw しない。 */
           return true;
         },
       );

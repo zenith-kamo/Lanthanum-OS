@@ -79,7 +79,7 @@ function Slider(min, max, val, cb) {
    押している間はインジケーターがポインターに追従してガラスになり、離すと確定する。 */
 function SegmentedControl(items, value, cb) {
   const s = el('div', 'seg'),
-    pill = el('i', 'seg-pill'),
+    pill = el('i', 'seg-pill glass'),
     n = items.length;
   pill.setAttribute('aria-hidden', 'true');
   glass(pill, { r: 999, b: 10 });
@@ -115,8 +115,11 @@ function SegmentedControl(items, value, cb) {
     return clamp(Math.floor(((x - r.left - 3) / (r.width - 6)) * n), 0, n - 1);
   };
   const move = (e) => {
-    index = at(e.clientX);
-    paint();
+    const next = at(e.clientX);
+    if (next !== index) {
+      index = next;
+      paint();
+    }
     const r = pill.getBoundingClientRect();
     pill.style.setProperty('--lx', ((e.clientX - r.left) / r.width) * 100 + '%');
     pill.style.setProperty('--ly', ((e.clientY - r.top) / r.height) * 100 + '%');
@@ -125,7 +128,6 @@ function SegmentedControl(items, value, cb) {
     if (!drag) return;
     drag = null;
     s.classList.remove('dn');
-    pill.classList.remove('glass');
     /* pointerup の直後に続く click は確定済みなので無視する。 */
     ignoreClick = true;
     setTimeout(() => {
@@ -176,7 +178,6 @@ function SegmentedControl(items, value, cb) {
     s.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId };
     s.classList.add('dn');
-    pill.classList.add('glass');
     move(e);
   };
   s.onpointermove = (e) => {
