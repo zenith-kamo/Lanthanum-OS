@@ -1888,6 +1888,8 @@ svg {
   padding: 3px;
   border-radius: 999px;
   background: rgba(60, 60, 70, 0.55);
+  /* 押下中に拡大するインジケーターをトラックの外へはみ出させない。 */
+  overflow: hidden;
   touch-action: none;
   cursor: pointer;
 }
@@ -1941,7 +1943,7 @@ svg {
   transition: color 0.25s;
 }
 .seg:not(.dn) .seg-item.on { color: #111; }
-.seg-item:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.seg-item:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--acc); }
 @media (prefers-reduced-motion: reduce) {
   .seg-pill { transition: none; }
 }
