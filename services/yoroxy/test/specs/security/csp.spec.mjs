@@ -137,10 +137,14 @@ describe('security: Content-Security-Policy', () => {
         assert.doesNotMatch(csp, /'unsafe-eval'|unsafe-hashes|\*/, `${p}: no unsafe-eval / wildcards`);
         assert.doesNotMatch(scriptSrc, /unsafe-inline|'self'/, `${p}: scripts are not allowed by 'self' or inline`);
         assert.ok(csp.includes("object-src 'none'"), `${p}: object-src 'none'`);
+        const lanthanumEmbeddable =
+          rel === 'container.html' || rel === 'horizon-ui.html' || rel.startsWith('internal/');
         assert.equal(
           directive('frame-ancestors'),
-          framed ? `frame-ancestors ${self}` : "frame-ancestors 'none'",
-          `${p}: only the shell may frame its own pages; the launcher and shell may not be framed at all`
+          lanthanumEmbeddable
+            ? "frame-ancestors 'self' file: http: https:"
+            : framed ? `frame-ancestors ${self}` : "frame-ancestors 'none'",
+          `${p}: Lanthanum OS may frame its pages in every mode; the launcher and shell may not be framed at all`
         );
         if (kind !== 'sandboxed-ui') {
           for (const d of [`default-src ${self}`, `base-uri ${self}`]) {

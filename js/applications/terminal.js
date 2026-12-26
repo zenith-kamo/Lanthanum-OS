@@ -472,7 +472,7 @@ registerApp({
       '  -s, --silent             保存メッセージなどを抑制',
       '  -L, --location           リダイレクトを追跡',
       'URL にスキームを省略した場合は http:// または https:// を補います。',
-      '通信は「設定 > アプリ > Lanthanum Browser」の Yoroxy 経由で行われます。',
+      '通信は「設定 > ネットワーク」の接続先（既定は自動）の Yoroxy 経由で行われます。',
     ].join('\n');
 
     function curlParse(args) {
@@ -675,31 +675,31 @@ registerApp({
 
     async function curlRequest(payload) {
       const signal = abortCtl?.signal;
-      let instance = null;
+      let candidates = [];
       let yoroxyNote = '';
       try {
-        instance = LanthanumBrowserSettings.getInstance();
+        candidates = LanthanumBrowserSettings.getCandidates();
       } catch (err) {
         yoroxyNote = err.message;
       }
-      if (instance) {
+      for (const instance of candidates) {
         try {
           const r = await curlFetchJson(instance, payload, signal);
           if (r.data) return r.data;
           if (r.status === 404 || r.status === 405 || r.status === 501) {
             yoroxyNote = 'Yoroxy サーバーが curl に対応していません（再起動してください）';
-          } else {
-            throw new Error(r.error || 'Yoroxy サーバーでエラーが発生しました');
+            continue;
           }
+          throw new Error(r.error || 'Yoroxy サーバーでエラーが発生しました');
         } catch (err) {
           if (err?.aborted || err?.name === 'AbortError' || signal?.aborted) {
             throw termAbortError();
           }
           if (err instanceof TypeError) {
             yoroxyNote = `Yoroxy (${instance}) に接続できません`;
-          } else {
-            throw err;
+            continue;
           }
+          throw err;
         }
       }
       try {

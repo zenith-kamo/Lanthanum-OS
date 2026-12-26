@@ -151,7 +151,8 @@ export function createServer({
   const pages = buildShellPages({
     publicDir: root,
     exposeTestHooks,
-    allowLanthanumEmbedding: local,
+    // Lanthanum OS embeds the browser pages in every mode, not only local.
+    allowLanthanumEmbedding: true,
   });
   const staticLimiter = disableRateLimit || local ? null : createRateLimiter(STATIC_RATE_LIMIT);
   const handleRequest = createRequestHandler({
@@ -162,8 +163,9 @@ export function createServer({
     staticLimiter,
   });
   const handleSite = siteDir ? createSiteHandler(siteDir) : null;
-  // curl bridge for the Lanthanum Terminal: local mode only (loopback binds).
-  const handleTerminalFetch = local ? createTerminalFetchHandler({ allowedOrigins }) : null;
+  // curl bridge for the Lanthanum Terminal: available in every mode. The
+  // handler itself only accepts same-origin, null (file:) and allowed origins.
+  const handleTerminalFetch = createTerminalFetchHandler({ allowedOrigins });
   // Wisp carries the proxied traffic over one WebSocket per shell. Who may
   // reach loopback / private destinations through it is decided per
   // connection in wisp-gateway.js; local mode and tests may allow it for

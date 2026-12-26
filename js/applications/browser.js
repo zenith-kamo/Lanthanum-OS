@@ -25,22 +25,50 @@ registerApp({
     root.append(frame);
     body.append(root);
 
-    const connect = (instance) => {
-      frame.src = instance.replace(/\/+$/, '') + '/container.html?lanthanum=1';
-    };
-    const onInstanceChange = (event) => {
+    const PROBE_TIMEOUT_MS = 4000;
+    let connectSeq = 0;
+    const reachable = async (instance, signal) => {
       try {
-        connect(LanthanumBrowserSettings.normalize(event.detail));
+        const res = await fetch(instance + '/container.html?lanthanum=1', {
+          method: 'GET',
+          cache: 'no-store',
+          signal,
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    };
+    const connect = async (candidates) => {
+      const seq = ++connectSeq;
+      const list = (Array.isArray(candidates) ? candidates : [candidates])
+        .map((value) => { try { return LanthanumBrowserSettings.normalize(value); } catch { return null; } })
+        .filter(Boolean);
+      if (!list.length) return;
+      let target = list[0];
+      /* 自動では現在のドメインを先に試し、届かなければ次の候補へ切り替える */
+      if (list.length > 1) {
+        const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctl ? setTimeout(() => ctl.abort(), PROBE_TIMEOUT_MS) : null;
+        const ok = await reachable(list[0], ctl?.signal);
+        if (timer) clearTimeout(timer);
+        if (seq !== connectSeq) return;
+        if (!ok) target = list[1];
+      }
+      frame.src = target.replace(/\/+$/, '') + '/container.html?lanthanum=1';
+    };
+    const connectCurrent = () => {
+      let candidates = [];
+      try {
+        candidates = LanthanumBrowserSettings.getCandidates();
       } catch (error) {
         console.error(error);
       }
+      connect(candidates);
     };
+    const onInstanceChange = () => connectCurrent();
     window.addEventListener('lanthanum-browser-instance-change', onInstanceChange);
-    try {
-      connect(LanthanumBrowserSettings.getInstance());
-    } catch (error) {
-      console.error(error);
-    }
+    connectCurrent();
     return () => window.removeEventListener('lanthanum-browser-instance-change', onInstanceChange);
   },
 });

@@ -103,9 +103,12 @@ describe('static files', () => {
     covers('R-SEC-02', ['CSP-STYLE-POLICY']);
     const app = await listen(realPublic);
     try {
+      const launcher = await rawGet(app.port, '/');
+      assert.match(launcher.headers['content-security-policy'], /frame-ancestors 'none'/);
+      assert.equal(launcher.headers['x-frame-options'], 'DENY');
       const container = await rawGet(app.port, '/container.html');
-      assert.match(container.headers['content-security-policy'], /frame-ancestors 'none'/);
-      assert.equal(container.headers['x-frame-options'], 'DENY');
+      assert.match(container.headers['content-security-policy'], /frame-ancestors 'self' file: http: https:/);
+      assert.equal(container.headers['x-frame-options'], undefined);
       const pages = [];
       const walk = (dir) => {
         for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -120,7 +123,7 @@ describe('static files', () => {
         assert.equal(res.status, 200, p);
         const header = res.headers['content-security-policy'];
         const meta = res.body.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1];
-        assert.match(header, /(?:^|; )frame-ancestors ('self' https?:\/\/[^\s;]+|'none')(?:;|$)/, `${p}: the header policy restricts who may frame the page`);
+        assert.match(header, /(?:^|; )frame-ancestors ('self' https?:\/\/[^\s;]+|'self' file: http: https:|'none')(?:;|$)/, `${p}: the header policy restricts who may frame the page`);
         assert.doesNotMatch(meta, /frame-ancestors/, `${p}: frame-ancestors is ignored in a <meta> policy, so it is not repeated there`);
         const headerWithoutFrameAncestors = header
           .split(';')
@@ -137,7 +140,7 @@ describe('static files', () => {
     }
   });
 
-  it('allows iframe embedding only in local mode', async () => {
+  it('allows iframe embedding in local and public mode', async () => {
     const app = await listen(realPublic, true);
     try {
       for (const path of ['/container.html', '/shell-ui.html', '/horizon-ui.html', '/internal/newtab.html', '/internal/controller-host.html']) {

@@ -14,7 +14,8 @@ registerApp({
       ['wallpaper', '壁紙', '#32ade6'],
       ['dock', 'Dock', '#636366'],
       ['desktop', 'デスクトップ', '#34c759'],
-      ['apps', 'アプリ', '#0a84ff'],
+      ['network', 'ネットワーク', '#0a84ff'],
+      ['apps', 'アプリ', '#5e5ce6'],
     ];
     let tab = 'appearance';
     b.innerHTML = '<div class="st"><nav></nav><main></main></div>';
@@ -35,7 +36,86 @@ registerApp({
       return g;
     };
     const appState = {};
+    let browserPaneManual = false;
+    let browserFeedback = '';
     const panes = {
+      network() {
+        const isAuto = LanthanumBrowserSettings.getMode() === 'auto';
+        const manual = !isAuto || browserPaneManual;
+        let candidates = [];
+        try {
+          candidates = LanthanumBrowserSettings.getCandidates();
+        } catch (e) {
+          candidates = [];
+        }
+        const items = [];
+        const autoToggle = Toggle(isAuto && !browserPaneManual, (v) => {
+          if (v) {
+            LanthanumBrowserSettings.saveAuto();
+            browserPaneManual = false;
+            browserFeedback = '自動に設定しました。curl と Lanthanum Browser の両方に反映されます。';
+          } else {
+            browserPaneManual = true;
+            browserFeedback = '';
+          }
+          show();
+        });
+        autoToggle.setAttribute('aria-label', '接続先を自動で決める');
+        items.push(grp(row(
+          '接続先を自動で決める',
+          autoToggle,
+          '現在のドメインの /browser を優先し、接続できない場合は ' + LanthanumBrowserSettings.FALLBACK_INSTANCE + ' を使います',
+        )));
+        if (manual) {
+          const input = el('input', 'browser-server-url');
+          input.type = 'text';
+          input.inputMode = 'url';
+          input.autocomplete = 'url';
+          input.placeholder = LanthanumBrowserSettings.FALLBACK_INSTANCE;
+          input.setAttribute('aria-label', 'プロキシのURL');
+          input.value = LanthanumBrowserSettings.getCustom() || (isAuto ? '' : candidates[0] || '');
+          const saveBtn = el('button', 'b', '保存');
+          saveBtn.type = 'button';
+          const saveAddress = () => {
+            try {
+              input.value = LanthanumBrowserSettings.saveInstance(input.value);
+              browserPaneManual = false;
+              browserFeedback = '接続先を保存しました。curl と開いているブラウザーにも反映されます。';
+              show();
+            } catch (error) {
+              browserFeedback = error.message;
+              const fb = main.querySelector('.browser-settings-feedback');
+              if (fb) fb.textContent = browserFeedback;
+            }
+          };
+          saveBtn.onclick = saveAddress;
+          input.onkeydown = (event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              saveAddress();
+            }
+          };
+          const urlRow = row(
+            'プロキシのURL',
+            input,
+            'http(s) のURLを指定します。例: http://localhost:5500/browser',
+          );
+          urlRow.classList.add('browser-proxy-row');
+          items.push(el('div', 'sp'), grp(urlRow, row('接続先を保存', saveBtn)));
+        } else {
+          const list = el('div', 'hint');
+          list.textContent = '現在の接続先: ' + (candidates.join(' → ') || LanthanumBrowserSettings.FALLBACK_INSTANCE);
+          const current = grp(row('接続先', list));
+          items.push(el('div', 'sp'), current);
+        }
+        if (browserFeedback) {
+          const fb = el('p', 'browser-settings-feedback');
+          fb.setAttribute('role', 'status');
+          fb.textContent = browserFeedback;
+          items.push(fb);
+        }
+        return items;
+      },
       apps: () => appSettingsPane(appState, () => show()),
       appearance() {
         const o = el('div', 'opts');
@@ -184,7 +264,7 @@ registerApp({
         const i = el(
           'div',
           'ni' + (k === tab ? ' on' : ''),
-          `<span class="gi" aria-hidden="true" style="background:${c}">${glyph(k === 'apps' ? 'grid' : k)}</span><span class="settings-nav-label">${n}</span>`,
+          `<span class="gi" aria-hidden="true" style="background:${c}">${glyph(k === 'apps' ? 'grid' : k === 'network' ? 'browser' : k)}</span><span class="settings-nav-label">${n}</span>`,
         );
         i.onclick = () => {
           tab = k;

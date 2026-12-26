@@ -94,55 +94,18 @@ function appSettingsPane(state, redraw) {
   };
   if (!info) {
     if (id === 'browser') {
-      const input = el('input', 'browser-server-url');
-      input.type = 'text';
-      input.inputMode = 'url';
-      input.autocomplete = 'url';
-      input.placeholder = 'http://localhost:5500/browser';
-      input.setAttribute('aria-label', 'プロキシのURL');
-      const feedback = el('p', 'browser-settings-feedback');
-      feedback.setAttribute('role', 'status');
-      const saveBtn = el('button', 'b', '保存');
-      saveBtn.type = 'button';
+      let current = [];
       try {
-        input.value = LanthanumBrowserSettings.getInstance();
+        current = LanthanumBrowserSettings.getCandidates();
       } catch (error) {
-        feedback.textContent = error.message;
+        current = [];
       }
-      const saveAddress = () => {
-        try {
-          input.value = LanthanumBrowserSettings.saveInstance(input.value);
-          feedback.textContent = 'プロキシのURLを保存しました。開いているブラウザーにも反映されます。';
-        } catch (error) {
-          feedback.textContent = error.message;
-        }
-      };
-      saveBtn.onclick = saveAddress;
-      input.onkeydown = (event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          saveAddress();
-        }
-      };
-      const proxyRow = (label, hint, ...controls) => {
-        const r = el('div', 'row'), t = el('div'), x = el('div', 'row-actions');
-        t.append(label);
-        if (hint) t.append(el('div', 'hint', hint));
-        x.append(...controls);
-        r.append(t, x);
-        return r;
-      };
-      const urlRow = proxyRow(
-        'プロキシのURL',
-        'http(s) のURLを指定します。例: http://localhost:5500/browser',
-        input,
-      );
-      urlRow.classList.add('browser-proxy-row');
-      const saveRow = proxyRow('接続先を保存', null, saveBtn);
-      saveRow.classList.add('browser-proxy-row');
+      const auto = LanthanumBrowserSettings.getMode() === 'auto';
       return [head,
-        section('プロキシ', group(urlRow, saveRow)),
-        feedback,
+        section('接続先', group(
+          line('現在の接続先', current.join(' → ') || '未設定'),
+          line('設定方法', auto ? '自動（設定 > ネットワーク で変更できます）' : '手動（設定 > ネットワーク で変更できます）'),
+        )),
         el('div', 'sp'), group(line('システムアプリ'))];
     }
     return [head, el('div', 'sp'), group(line('システムアプリ'))];

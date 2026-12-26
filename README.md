@@ -92,7 +92,8 @@ Dock またはデスクトップから「ターミナル」を起動します。
 
 ### curl
 
-`curl` は「設定 > アプリ > Lanthanum Browser」の Yoroxy サーバー経由で通信します（endpoint: `/browser/api/terminal-fetch`、Yoroxy のローカルモードでのみ有効）。
+`curl` は「設定 > ネットワーク」の接続先（Lanthanum Browser と共通）の Yoroxy サーバー経由で通信します（endpoint: `/browser/api/terminal-fetch`、`npm start` / `npm run start:local` のどちらでも利用可能）。
+接続先は既定で自動です。自動では現在のドメインの `/browser` を探し、接続できない場合は `https://lanthanum-os.hospitaldelninodif.gob.mx/browser/` を使います。
 Yoroxy に接続できない場合はブラウザの直接 `fetch` にフォールバックしますが、CORS によりブロックされるサイトがあります。
 
 対応オプションの例: `-X/--request`、`-H/--header`、`-d/--data`（`@ファイル名` 対応）、`-o/--output`、`-O/--remote-name`、`-I/--head`、`-i/--include`、`-f/--fail`、`-u/--user`、`-A/--user-agent`、`-e/--referer`、`-m/--max-time`、`-v/--verbose`、`-s/--silent`。詳細は `curl --help`。
@@ -162,14 +163,14 @@ Lanthanum.registerApp({
 
 ## Lanthanum Browser
 
-「Lanthanum Browser」は [Horizon Browser](https://github.com/zenith-kamo/horizon-browser) のUIを使い、[Yoroxy](https://github.com/Yosshy-123/Yoroxy) のScramjet/WispをバックエンドとしてLanthanumのアプリウインドウ内で動作します。接続先は「設定」>「アプリ」>「Lanthanum Browser」から変更でき、開いているブラウザーにも反映されます。UIとYoroxy間はYoroxyのサンドボックス化されたメッセージ経路を使用します。Node.js 22 以上が必要です。
+「Lanthanum Browser」は [Horizon Browser](https://github.com/zenith-kamo/horizon-browser) のUIを使い、[Yoroxy](https://github.com/Yosshy-123/Yoroxy) のScramjet/WispをバックエンドとしてLanthanumのアプリウインドウ内で動作します。接続先は「設定」>「ネットワーク」で curl と共通の1つの設定として変更でき、開いているブラウザーにも反映されます。既定は自動で、現在のドメインの `/browser`、次に `https://lanthanum-os.hospitaldelninodif.gob.mx/browser/` の順に使います。UIとYoroxy間はYoroxyのサンドボックス化されたメッセージ経路を使用します。Node.js 22 以上が必要です。
 
 ```powershell
 npm run install:yoroxy   # 初回のみ（services\yoroxy の依存をインストール）
 npm run start:local
 ```
 
-起動すると、Lanthanum OS が `http://localhost:5500/`、Yoroxy（Lanthanum Browser のバックエンド）が `http://localhost:5500/browser/` で同じサーバーから公開されます。ブラウザーアプリの接続先は初期値が `http://localhost:5500/browser` なので、そのまま「Lanthanum Browser」を開けます（「設定」>「アプリ」>「Lanthanum Browser」から変更も可能です）。別の Wisp サーバー設定は不要です。埋め込みを許可する CSP はローカルモードに限り `file:`・HTTP・HTTPS の親を許可し、公開モードでは拒否されます。ローカルモードはループバックにのみ bind されます。Yoroxy のソースと AGPL-3.0 ライセンスは `services\yoroxy` にあります。Horizon Browser由来のUIは同梱の `services\yoroxy\HORIZON-LICENSE` に従い、元リポジトリのUI資産をYoroxy向けに適合しています。
+起動すると、Lanthanum OS が `http://localhost:5500/`、Yoroxy（Lanthanum Browser のバックエンド）が `http://localhost:5500/browser/` で同じサーバーから公開されます。ブラウザーアプリの接続先は既定の自動で `http://localhost:5500/browser` が選ばれるので、そのまま「Lanthanum Browser」を開けます（「設定」>「ネットワーク」から手動のURLにも変更できます）。別の Wisp サーバー設定は不要です。埋め込みを許可する CSP は `file:`・HTTP・HTTPS の親を許可します（`npm start` でも同様に Lanthanum OS からの埋め込みと `curl` ブリッジを利用できます）。ローカルモードはループバックにのみ bind されます。Yoroxy のソースと AGPL-3.0 ライセンスは `services\yoroxy` にあります。Horizon Browser由来のUIは同梱の `services\yoroxy\HORIZON-LICENSE` に従い、元リポジトリのUI資産をYoroxy向けに適合しています。
 
 ## ライセンス
 
