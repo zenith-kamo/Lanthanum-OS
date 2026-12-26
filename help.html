@@ -251,6 +251,11 @@
             if (!wispUrl) {
               record('wisp', 'Wisp WebSocket（プロキシ通信）', { status: 'fail', summary: 'WebSocket の URL を作れませんでした。', details: [] });
             } else {
+              var diagBefore = null;
+              try {
+                var bres = await fetchTimeout(activeBase + '/api/wisp-diag', { cache: 'no-store' }, 6000);
+                if (bres.ok) diagBefore = await bres.json();
+              } catch (e) { /* 旧サーバーや別オリジンでは取れない */ }
               var wispRes = await new Promise(function (resolve) {
                 var settled = false;
                 var ws = null;
@@ -294,17 +299,32 @@
                   var dres = await fetchTimeout(activeBase + '/api/wisp-diag', { cache: 'no-store' }, 6000);
                   if (dres.ok) {
                     var diag = await dres.json();
+                    var accDelta = diagBefore ? (diag.acceptedCount - diagBefore.acceptedCount) : null;
+                    var rejDelta = diagBefore ? (diag.rejectedCount - diagBefore.rejectedCount) : null;
                     wispRes.details.push(
                       'サーバー側の状態: TRUSTED_PROXY=' + diag.trustedProxy +
                       ' / モード=' + diag.mode +
-                      ' / これまで受理 ' + diag.acceptedCount + ' 件・拒否 ' + diag.rejectedCount + ' 件'
+                      ' / これまで受理 ' + diag.acceptedCount + ' 件・拒否 ' + diag.rejectedCount + ' 件' +
+                      (accDelta !== null ? '（この診断の前後で 受理 +' + accDelta + '・拒否 +' + rejDelta + '）' : '')
                     );
-                    if (diag.lastRejection) {
+                    if (rejDelta !== null && rejDelta > 0 && diag.lastRejection) {
                       var rej = diag.lastRejection;
                       var ago = Math.round((rej.ageMs || 0) / 1000);
-                      wispRes.details.push('直近の拒否: HTTP ' + rej.status + '（' + (rej.reason || '理由不明') + '、' + ago + ' 秒前）');
+                      wispRes.details.push('この診断の接続はサーバーが HTTP ' + rej.status + ' で拒否しました（' + (rej.reason || '理由不明') + '、' + ago + ' 秒前）。');
                       wispRes.summary += ' サーバーが HTTP ' + rej.status + ' で拒否しています。';
                       wispRes.serverRejection = rej;
+                    } else if (accDelta !== null && accDelta > 0) {
+                      wispRes.details.push('この診断の接続はサーバーが受理しました（WebSocket の 101 応答を返しています）。接続はその直後に切れています。');
+                      wispRes.details.push('サーバーまでは届いており、プロキシがアップグレード後の通信（トンネル）を中継できていないか、応答をバッファーしてタイムアウトさせています。');
+                      wispRes.acceptedThenDropped = true;
+                    } else if (rejDelta === 0) {
+                      wispRes.details.push('この診断の前後でサーバー側の受理・拒否はどちらも 0 件 ＝ WebSocket のリクエストがサーバーの WebSocket 処理に届く前に切られています。');
+                      wispRes.noServerRecord = true;
+                    } else if (diag.lastRejection) {
+                      var rej2 = diag.lastRejection;
+                      var ago2 = Math.round((rej2.ageMs || 0) / 1000);
+                      wispRes.details.push('直近の拒否: HTTP ' + rej2.status + '（' + (rej2.reason || '理由不明') + '、' + ago2 + ' 秒前）。ただしこの診断の試行では拒否件数は増えていません。');
+                      wispRes.noServerRecord = true;
                     } else {
                       wispRes.details.push('直近 30 秒の拒否記録はありません ＝ WebSocket のリクエストがサーバーに届く前に切られています。');
                       wispRes.noServerRecord = true;
@@ -423,8 +443,10 @@
                 if (found.wisp.details && /TRUSTED_PROXY=0/.test(found.wisp.details.join(' '))) {
                   hints.push('TRUSTED_PROXY が 0 のままです。起動コマンドを TRUSTED_PROXY=1 npm start に変更して再起動してください。');
                 }
+              } else if (found.wisp.acceptedThenDropped) {
+                hints.push('WebSocket はサーバーに受理されましたが、その直後に切れています。サーバーからブラウザーまで戻るトンネルが途中（リバースプロキシや回線）で切られている状態です。proxy_read_timeout などのタイムアウト、バッファリング設定、回線の WebSocket 制限を確認してください。別の回線やテザリングで試すと切り分けできます。');
               } else if (found.wisp.noServerRecord) {
-                hints.push('Wisp 接続はサーバーに届く前に切れています（サーバー側に拒否記録なし）。リバースプロキシが WebSocket の Upgrade を転送していない可能性が高いです。nginx なら対象 location に proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade"; を追加してください。直らない場合は Safari 以外のブラウザーや別回線（テザリング）でも試してください。');
+                hints.push('Wisp 接続はサーバーに届く前に切れています（サーバー側に受理・拒否の記録なし）。リバースプロキシが WebSocket の Upgrade を転送していない可能性が高いです。nginx なら対象 location に proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade"; を追加してください。直らない場合は Safari 以外のブラウザーや別回線（テザリング）でも試してください。');
               } else {
                 hints.push('ブラウザーとサーバーの WebSocket（/browser/wisp/）が通りません。リバースプロキシの Upgrade / Connection ヘッダー、HTTPS 証明書、TRUSTED_PROXY、Host 設定を確認してください。');
               }
