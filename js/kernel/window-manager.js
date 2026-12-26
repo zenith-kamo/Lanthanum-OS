@@ -4,6 +4,20 @@ const wins = new Map();
 let wid = 0,
   zTop = 10,
   active = null;
+/* 信号機ボタン用のタップ処理。iPad Safari では click が発火しないことがあるので、
+   タッチのときは pointerup でも実行し、直後に届く click の二重実行は抑止する。 */
+function bindTap(el, fn) {
+  let lastPointer = 0;
+  el.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse') return;
+    lastPointer = performance.now();
+    fn(e);
+  });
+  el.onclick = (e) => {
+    if (performance.now() - lastPointer < 700) return;
+    fn(e);
+  };
+}
 function openApp(id, opt) {
   const a = apps[id];
   if (!a || (a.external && a.hidden)) {
@@ -47,9 +61,9 @@ function openApp(id, opt) {
   }
   wins.set(w.id, w);
   const tb = w.el.querySelector('.tb');
-  w.el.querySelector('.r').onclick = () => close(w);
-  w.el.querySelector('.y').onclick = () => minimize(w);
-  w.el.querySelector('.g').onclick = () => toggleMax(w);
+  bindTap(w.el.querySelector('.r'), () => close(w));
+  bindTap(w.el.querySelector('.y'), () => minimize(w));
+  bindTap(w.el.querySelector('.g'), () => toggleMax(w));
   let lastTitleTap = 0, lastTouchToggle = 0;
   tb.ondblclick = (e) => {
     if (lastTouchToggle && performance.now() - lastTouchToggle < 600) return;

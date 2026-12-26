@@ -259,10 +259,15 @@ svg {
   opacity: 0.85;
 }
 /* windows */
+/* 0x0 の位置決め用コンテナ。画面全体を覆う pointer-events: none の層にすると
+   iOS Safari で中のウィンドウの click / タップが効かないことがあるため、
+   サイズを 0 にして下のデスクトップへ一切かぶさらないようにしている。 */
 #wins {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
 }
 .window-snap-preview {
   position: fixed;
