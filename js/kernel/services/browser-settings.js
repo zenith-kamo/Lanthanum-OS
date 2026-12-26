@@ -2,8 +2,10 @@
 
 (function (global) {
   const KEY = 'lanthanum:browser:instance';
+  const ENGINE_KEY = 'lanthanum:browser:engine';
   /* 自動のフォールバック先（現在のドメインの /browser に接続できないとき） */
   const FALLBACK_INSTANCE = 'https://lanthanum-os.hospitaldelninodif.gob.mx/browser';
+  const ENGINES = ['auto', 'scramjet', 'ultraviolet'];
 
   function normalize(value) {
     let address = String(value || '').trim();
@@ -69,6 +71,22 @@
     return list;
   }
 
+  function readEngine() {
+    let raw = null;
+    try {
+      raw = global.localStorage.getItem(ENGINE_KEY);
+    } catch {
+      raw = null;
+    }
+    return ENGINES.includes(raw) ? raw : 'auto';
+  }
+
+  /* The container URL parameter (container-fallback.js): '' means auto. */
+  function getEngineParam() {
+    const engine = readEngine();
+    return engine === 'ultraviolet' ? 'uv' : engine === 'scramjet' ? 'scramjet' : '';
+  }
+
   function announce() {
     let instance = '';
     try {
@@ -81,11 +99,33 @@
     }));
   }
 
+  function announceEngine() {
+    global.dispatchEvent(new CustomEvent('lanthanum-browser-engine-change', {
+      detail: readEngine(),
+    }));
+  }
+
   global.LanthanumBrowserSettings = Object.freeze({
     normalize,
     FALLBACK_INSTANCE,
+    ENGINES,
     getMode,
     getCustom,
+    getEngine() {
+      return readEngine();
+    },
+    getEngineParam,
+    saveEngine(value) {
+      if (!ENGINES.includes(value)) throw new Error('未対応のプロキシエンジンです');
+      try {
+        if (value === 'auto') global.localStorage.removeItem(ENGINE_KEY);
+        else global.localStorage.setItem(ENGINE_KEY, value);
+      } catch {
+        throw new Error('設定を保存できませんでした');
+      }
+      announceEngine();
+      return value;
+    },
     getCandidates,
     getInstance() {
       return getCandidates()[0];

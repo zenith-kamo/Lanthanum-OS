@@ -39,6 +39,16 @@
   var engineButton = doc.getElementById('uv-engine');
   if (!form || !input || !frame) return;
 
+  /* ?engine=uv marks the page as picked in Settings (not an automatic
+   * fallback): keep using Ultraviolet and hide the Scramjet return button. */
+  var lockedUltraviolet = false;
+  try {
+    lockedUltraviolet = new URL(global.location.href).searchParams.get('engine') === 'uv';
+  } catch (err) {
+    lockedUltraviolet = false;
+  }
+  if (engineButton && lockedUltraviolet) engineButton.hidden = true;
+
   var config = global.__uv$config || null;
   var prefix = config && typeof config.prefix === 'string'
     ? config.prefix
@@ -340,6 +350,7 @@
   }
 
   function returnToScramjet() {
+    if (lockedUltraviolet) return;
     var parent;
     try { parent = global.parent; } catch (err) { parent = null; }
     if (parent && parent !== global) {

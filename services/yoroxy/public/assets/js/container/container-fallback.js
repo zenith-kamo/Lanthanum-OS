@@ -11,7 +11,8 @@
  *
  * The preflight result is cached briefly so one broken Wisp does not make
  * every navigation wait for the timeout again. ?engine=uv on the container
- * URL skips the probe and uses Ultraviolet directly.
+ * URL skips the probe and uses Ultraviolet directly; ?engine=scramjet turns
+ * the fallback off so only Scramjet is used (the engine chosen in Settings).
  *
  * open(url) hands the fallback request to the parent frame as a
  * postMessage and waits briefly for an acknowledgement. The Lanthanum
@@ -48,17 +49,26 @@
     var probing = null;
     var ackSeq = 0;
 
-    function forcedUltraviolet() {
-      try {
-        var base = new URL(global.document.baseURI);
-        if (base.searchParams.get('engine') === 'uv') return true;
-      } catch (err) { /* not a parseable base URL */ }
+    /* 'uv' or 'scramjet' when the container URL forces one engine, else ''. */
+    function forcedEngine() {
+      function read(value) {
+        try {
+          var engine = new URL(value).searchParams.get('engine');
+          return engine === 'uv' || engine === 'scramjet' ? engine : '';
+        } catch (err) {
+          return '';
+        }
+      }
+      var fromBase = read(global.document.baseURI);
+      if (fromBase) return fromBase;
       try {
         var page = new URL(global.location.href);
-        if ((page.protocol === 'http:' || page.protocol === 'https:') &&
-            page.searchParams.get('engine') === 'uv') return true;
+        if (page.protocol === 'http:' || page.protocol === 'https:') {
+          var fromPage = page.searchParams.get('engine');
+          if (fromPage === 'uv' || fromPage === 'scramjet') return fromPage;
+        }
       } catch (err) { /* about:blank or another opaque location */ }
-      return false;
+      return '';
     }
 
     function wispUrl() {
@@ -96,7 +106,9 @@
 
     /* True when this navigation must use Ultraviolet instead of Scramjet. */
     function shouldFallback() {
-      if (forcedUltraviolet()) return Promise.resolve(true);
+      var forced = forcedEngine();
+      if (forced === 'uv') return Promise.resolve(true);
+      if (forced === 'scramjet') return Promise.resolve(false);
       var now = Date.now();
       if (probeCache && now - probeCache.at < PROBE_CACHE_MS) {
         return Promise.resolve(!probeCache.ok);
@@ -126,6 +138,8 @@
     function open(url) {
       var target = parseHttpUrl(url);
       if (!target) return Promise.resolve('none');
+      /* Scramjet was chosen explicitly: a failed navigation stays an error. */
+      if (forcedEngine() === 'scramjet') return Promise.resolve('none');
       var parent = null;
       try { parent = global.parent; } catch (err) { parent = null; }
       if (!parent || parent === global) {

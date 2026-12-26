@@ -101,11 +101,44 @@ function appSettingsPane(state, redraw) {
         current = [];
       }
       const auto = LanthanumBrowserSettings.getMode() === 'auto';
+      const engine = LanthanumBrowserSettings.getEngine();
+      const picker = el('div', 'engine-picker');
+      picker.setAttribute('role', 'radiogroup');
+      picker.setAttribute('aria-label', 'プロキシエンジン');
+      [
+        ['auto', '自動'],
+        ['scramjet', 'Scramjet'],
+        ['ultraviolet', 'Ultraviolet'],
+      ].forEach(([value, label]) => {
+        const choice = el('button', 'engine-choice' + (engine === value ? ' on' : ''));
+        choice.type = 'button';
+        choice.setAttribute('role', 'radio');
+        choice.setAttribute('aria-checked', String(engine === value));
+        choice.textContent = label;
+        choice.onclick = () => {
+          try {
+            LanthanumBrowserSettings.saveEngine(value);
+          } catch (e) {
+            report(choice.closest('main'), e);
+            return;
+          }
+          redraw();
+        };
+        picker.append(choice);
+      });
+      const engineHint = el('div', 'row');
+      const engineHintText = el('div', 'hint');
+      engineHintText.textContent =
+        '自動は Scramjet を使い、Wisp に接続できないときだけ Ultraviolet に切り替えます。' +
+        'Scramjet または Ultraviolet を選ぶと、そのエンジンだけを使います。';
+      engineHint.append(engineHintText);
       return [head,
         section('接続先', group(
           line('現在の接続先', current.join(' → ') || '未設定'),
           line('設定方法', auto ? '自動（設定 > ネットワーク で変更できます）' : '手動（設定 > ネットワーク で変更できます）'),
         )),
+        el('div', 'sp'),
+        section('プロキシエンジン', group(line('使用するエンジン', picker), engineHint)),
         el('div', 'sp'), group(line('システムアプリ'))];
     }
     return [head, el('div', 'sp'), group(line('システムアプリ'))];

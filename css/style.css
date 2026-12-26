@@ -1875,6 +1875,19 @@ svg {
 .browser-proxy-row > :first-child { min-width: 0; }
 .browser-proxy-row .row-actions { flex: 1 1 180px; min-width: 0; }
 .browser-settings-feedback { margin: 8px 0 0; color: var(--fg2); font-size: 12px; }
+.engine-picker { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.engine-choice {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.engine-choice.on { border-color: transparent; background: var(--acc); color: #fff; }
+.engine-choice:active { opacity: 0.8; }
 .term-host { overflow: hidden; }
 .term {
   height: 100%;

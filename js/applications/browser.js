@@ -40,6 +40,16 @@ registerApp({
         return false;
       }
     };
+    const containerUrl = (instance) => {
+      let engine = '';
+      try {
+        engine = LanthanumBrowserSettings.getEngineParam();
+      } catch (error) {
+        engine = '';
+      }
+      return instance.replace(/\/+$/, '') + '/container.html?lanthanum=1' +
+        (engine ? '&engine=' + engine : '');
+    };
     const connect = async (candidates) => {
       const seq = ++connectSeq;
       const list = (Array.isArray(candidates) ? candidates : [candidates])
@@ -56,7 +66,7 @@ registerApp({
         if (seq !== connectSeq) return;
         if (!ok) target = list[1];
       }
-      frame.src = target.replace(/\/+$/, '') + '/container.html?lanthanum=1';
+      frame.src = containerUrl(target);
     };
     const connectCurrent = () => {
       let candidates = [];
@@ -87,6 +97,14 @@ registerApp({
       if (!data || typeof data !== 'object' ||
           data.source !== 'lanthanum-browser' || data.type !== 'proxy-fallback') return;
       if (typeof data.id !== 'string' || !data.id || data.id.length > 128) return;
+      let engine = 'auto';
+      try {
+        engine = LanthanumBrowserSettings.getEngine();
+      } catch (error) {
+        engine = 'auto';
+      }
+      /* When Scramjet is chosen explicitly, never switch to Ultraviolet. */
+      if (engine === 'scramjet') return;
       const url = webUrl(data.url);
       if (!url || !target) return;
       try {
@@ -99,13 +117,17 @@ registerApp({
         return;
       }
       frame.src = target.replace(/\/+$/, '') +
-        '/uv.html?lanthanum=1&goto=' + encodeURIComponent(url);
+        '/uv.html?lanthanum=1&goto=' + encodeURIComponent(url) +
+        (engine === 'ultraviolet' ? '&engine=uv' : '');
     };
+    const onEngineChange = () => connectCurrent();
     window.addEventListener('lanthanum-browser-instance-change', onInstanceChange);
+    window.addEventListener('lanthanum-browser-engine-change', onEngineChange);
     window.addEventListener('message', onFallbackMessage);
     connectCurrent();
     return () => {
       window.removeEventListener('lanthanum-browser-instance-change', onInstanceChange);
+      window.removeEventListener('lanthanum-browser-engine-change', onEngineChange);
       window.removeEventListener('message', onFallbackMessage);
     };
   },

@@ -213,4 +213,88 @@ describe('Ultraviolet fallback', () => {
       assert.ok(fs.existsSync(new URL(rel, PUBLIC)), rel);
     }
   });
+
+  it('?engine=scramjet disables the fallback and never asks the parent for Ultraviolet', async () => {
+    const h = loadFallback({
+      baseURI: 'https://proxy.example/browser/container.html?lanthanum=1&engine=scramjet',
+    });
+    assert.equal(await h.fallback.shouldFallback(), false);
+    assert.equal(h.sockets.length, 0, 'no WebSocket probe was made');
+    assert.equal(await h.fallback.open('https://example.com/'), 'none');
+    assert.equal(h.posted.length, 0, 'no fallback request is sent to the parent');
+    assert.equal(h.replaced.length, 0);
+  });
+
+  it('an unknown engine parameter keeps the automatic behaviour', async () => {
+    const h = loadFallback({ baseURI: 'https://proxy.example/browser/container.html?engine=other' });
+    const answer = h.fallback.shouldFallback();
+    assert.equal(h.sockets.length, 1, 'the Wisp probe still runs');
+    h.sockets[0].emit('open');
+    assert.equal(await answer, false);
+  });
+});
+
+describe('Browser engine setting', () => {
+  const SETTINGS_FILE = new URL('../../../../../js/kernel/services/browser-settings.js', import.meta.url);
+
+  function loadBrowserSettings(initial = {}) {
+    const store = new Map(Object.entries(initial));
+    const events = [];
+    const localStorage = {
+      getItem: (key) => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => { store.set(key, String(value)); },
+      removeItem: (key) => { store.delete(key); },
+    };
+    class CustomEvent {
+      constructor(type, init) { this.type = type; this.detail = init && init.detail; }
+    }
+    const global = {
+      location: { protocol: 'https:', origin: 'https://os.example' },
+      localStorage,
+      dispatchEvent: (event) => { events.push(event); return true; },
+    };
+    const context = vm.createContext({ window: global, CustomEvent, URL, String });
+    vm.runInContext(fs.readFileSync(SETTINGS_FILE, 'utf8'), context, {
+      filename: 'browser-settings.js',
+    });
+    return { settings: global.LanthanumBrowserSettings, store, events };
+  }
+
+  it('defaults to automatic and maps the choice to the container engine parameter', () => {
+    const { settings } = loadBrowserSettings();
+    assert.equal(settings.getEngine(), 'auto');
+    assert.equal(settings.getEngineParam(), '');
+  });
+
+  it('saves Scramjet, Ultraviolet and automatic, announcing each change', () => {
+    const { settings, store, events } = loadBrowserSettings();
+
+    assert.equal(settings.saveEngine('scramjet'), 'scramjet');
+    assert.equal(store.get('lanthanum:browser:engine'), 'scramjet');
+    assert.equal(settings.getEngineParam(), 'scramjet');
+    assert.equal(events.at(-1).type, 'lanthanum-browser-engine-change');
+    assert.equal(events.at(-1).detail, 'scramjet');
+
+    settings.saveEngine('ultraviolet');
+    assert.equal(settings.getEngine(), 'ultraviolet');
+    assert.equal(settings.getEngineParam(), 'uv');
+    assert.equal(events.at(-1).detail, 'ultraviolet');
+
+    settings.saveEngine('auto');
+    assert.equal(settings.getEngine(), 'auto');
+    assert.equal(settings.getEngineParam(), '');
+    assert.equal(store.has('lanthanum:browser:engine'), false, 'auto is the stored default');
+    assert.equal(events.at(-1).detail, 'auto');
+  });
+
+  it('refuses an unknown engine and ignores a corrupted stored value', () => {
+    const { settings, store, events } = loadBrowserSettings();
+    assert.throws(() => settings.saveEngine('ie'), /未対応/);
+    assert.equal(store.has('lanthanum:browser:engine'), false);
+    assert.equal(events.length, 0);
+
+    const corrupted = loadBrowserSettings({ 'lanthanum:browser:engine': 'bogus' });
+    assert.equal(corrupted.settings.getEngine(), 'auto');
+    assert.equal(corrupted.settings.getEngineParam(), '');
+  });
 });
