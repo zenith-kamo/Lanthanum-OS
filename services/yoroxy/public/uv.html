@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Ultraviolet fallback</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox%3D'0 0 64 64'%3E%3Crect width%3D'64' height%3D'64' rx%3D'14' fill%3D'%231c1c1e'%2F%3E%3Cpath d%3D'M32 10l19 11v22L32 54 13 43V21z' fill%3D'none' stroke%3D'%23fff' stroke-width%3D'4' stroke-linejoin%3D'round'%2F%3E%3Cpath d%3D'M27 23v18h11' fill%3D'none' stroke%3D'%23fff' stroke-width%3D'4' stroke-linecap%3D'round' stroke-linejoin%3D'round'%2F%3E%3C%2Fsvg%3E" />
+  <link rel="stylesheet" href="/browser/assets/dist/uv.css?v=59847dc01ab0" />
+</head>
+<body class="uv-page">
+  <noscript><p class="uv-noscript">Ultraviolet needs JavaScript to run. Enable JavaScript for this site and reload the page.</p></noscript>
+  <header class="uv-bar">
+    <div class="uv-nav" role="group" aria-label="History">
+      <button type="button" id="uv-back" class="uv-icon-button" aria-label="Back" title="Back">&#8592;</button>
+      <button type="button" id="uv-forward" class="uv-icon-button" aria-label="Forward" title="Forward">&#8594;</button>
+      <button type="button" id="uv-reload" class="uv-icon-button" aria-label="Reload" title="Reload">&#8635;</button>
+    </div>
+    <form id="uv-form" class="uv-form" role="search" autocomplete="off">
+      <label class="uv-visually-hidden" for="uv-address">Search or enter address</label>
+      <input id="uv-address" class="uv-address" type="text" inputmode="url"
+        placeholder="Search or enter address" autocapitalize="off" autocomplete="off"
+        autocorrect="off" spellcheck="false" />
+    </form>
+    <span class="uv-badge" title="Scramjet could not connect to Wisp, so this page uses Ultraviolet over the server's HTTP Bare endpoint.">Ultraviolet</span>
+    <button type="button" id="uv-engine" class="uv-engine" title="Retry the default Scramjet browser">Scramjet</button>
+  </header>
+
+  <div id="uv-notice" class="uv-notice" role="status" aria-live="polite">Starting Ultraviolet&#8230;</div>
+
+  <main class="uv-stage">
+    <section id="uv-error" class="uv-error" role="alert" hidden>
+      <h1>Ultraviolet could not start</h1>
+      <p id="uv-error-message"></p>
+      <p class="uv-hint">Scramjet could not reach its proxy either. Check your connection or try again later.</p>
+      <button type="button" id="uv-retry" class="uv-error-button">Try again</button>
+    </section>
+    <iframe id="uv-frame" class="uv-frame" title="Ultraviolet page" hidden></iframe>
+  </main>
+
+  <footer class="uv-footer">
+    <span id="uv-current" class="uv-current">No page loaded</span>
+  </footer>
+
+  <script src="/browser/uv/uv.bundle.js"></script>
+  <script src="/browser/uv/uv.config.js"></script>
+  <script src="/browser/uv/bare-mux.js"></script>
+  <script src="/browser/assets/dist/uv.js?v=140984871f13"></script>
+</body>
+</html>

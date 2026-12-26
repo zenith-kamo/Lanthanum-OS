@@ -175,7 +175,7 @@ npm run install:yoroxy   # 初回のみ（services\yoroxy の依存をインス�
 npm run start:local
 ```
 
-起動すると、Lanthanum OS が `http://localhost:5500/`、Yoroxy（Lanthanum Browser のバックエンド）が `http://localhost:5500/browser/` で同じサーバーから公開されます。ブラウザーアプリの接続先は既定の自動で `http://localhost:5500/browser` が選ばれるので、そのまま「Lanthanum Browser」を開けます（「設定」>「ネットワーク」から手動のURLにも変更できます）。別の Wisp サーバー設定は不要です。埋め込みを許可する CSP は `file:`・HTTP・HTTPS の親を許可します（`npm start` でも同様に Lanthanum OS からの埋め込みと `curl` ブリッジを利用できます）。ローカルモードはループバックにのみ bind されます。Yoroxy のソースと AGPL-3.0 ライセンスは `services\yoroxy` にあります。Horizon Browser由来のUIは同梱の `services\yoroxy\HORIZON-LICENSE` に従い、元リポジトリのUI資産をYoroxy向けに適合しています。
+起動すると、Lanthanum OS が `http://localhost:5500/`、Yoroxy（Lanthanum Browser のバックエンド）が `http://localhost:5500/browser/` で同じサーバーから公開されます。ブラウザーアプリの接続先は既定の自動で `http://localhost:5500/browser` が選ばれるので、そのまま「Lanthanum Browser」を開けます（「設定」>「ネットワーク」から手動のURLにも変更できます）。別の Wisp サーバー設定は不要です。Wisp WebSocket に接続できない環境では、Ultraviolet フォールバック（`/browser/uv.html`、Bare トランスポート）へ自動で切り替わります。UV ページの「Scramjetに戻る」ボタン、または `?engine=uv` で手動切替もできます。埋め込みを許可する CSP は `file:`・HTTP・HTTPS の親を許可します（`npm start` でも同様に Lanthanum OS からの埋め込みと `curl` ブリッジを利用できます）。ローカルモードはループバックにのみ bind されます。Yoroxy のソースと AGPL-3.0 ライセンスは `services\yoroxy` にあります。Horizon Browser由来のUIは同梱の `services\yoroxy\HORIZON-LICENSE` に従い、元リポジトリのUI資産をYoroxy向けに適合しています。
 
 ## ライセンス
 
@@ -187,6 +187,9 @@ Lanthanum OS 本体は **GNU Affero General Public License v3.0 only（AGPL-3.0-
 - Horizon Browser 由来の UI: AGPL-3.0（`services/yoroxy/HORIZON-LICENSE`）
 - Scramjet / controller / libcurl-transport: AGPL-3.0-only（詳細は `services/yoroxy/vendor/scramjet/UPSTREAM.md`）
 - Wisp サーバー: LGPL-3.0-or-later（`services/yoroxy/vendor/scramjet/LICENSE.LGPL-3.0`）
+- Ultraviolet（フォールバックブラウザー）: 同梱の `LICENSE-ultraviolet` は AGPL-3.0（package.json の表記は MIT だが同梱ライセンスファイルを優先）
+- Bare サーバー（`@tomphttp/bare-server-node`）: GPL-3.0（`services/yoroxy/public/uv/LICENSE-bare-server-node`）
+- bare-mux: MIT、bare-as-module3: LGPL-3.0（各 LICENSE ファイルは `services/yoroxy/public/uv/`）
 - その他、libcurl.js 内の各ライブラリおよびテストフォントは各同梱ライセンスに従います
 
 AGPL-3.0 の条件により、このプロジェクトを改変して配布する場合や、ネットワーク越しにサービスとして提供する場合は、対応するソースコードを利用者が取得できるようにする必要があります。

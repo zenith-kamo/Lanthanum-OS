@@ -1,0 +1,216 @@
+/*
+ * Ultraviolet fallback, without a browser: container-fallback.js decides
+ * when to switch from Scramjet to Ultraviolet and how to hand a URL to the
+ * Lanthanum Browser parent, and the vendored UV configuration stays under
+ * its own /browser/uv/ scope with the Bare endpoint at /browser/bare/.
+ */
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const PUBLIC = new URL('../../../public/', import.meta.url);
+const FALLBACK_SOURCE = fs.readFileSync(new URL('assets/js/container/container-fallback.js', PUBLIC), 'utf8');
+
+function loadFallback({
+  baseURI = 'https://proxy.example/browser/container.html?lanthanum=1',
+  href = baseURI,
+  top = false,
+  parent = null,
+  onPostMessage = null,
+  WebSocket: CustomWebSocket = undefined,
+} = {}) {
+  const sockets = [];
+  class FakeWebSocket {
+    constructor(url) {
+      this.url = url;
+      this.listeners = {};
+      this.closed = false;
+      sockets.push(this);
+    }
+    addEventListener(type, fn) {
+      (this.listeners[type] ||= []).push(fn);
+    }
+    emit(type) {
+      for (const fn of this.listeners[type] || []) fn({});
+    }
+    close() {
+      this.closed = true;
+    }
+  }
+  const messageListeners = new Set();
+  const replaced = [];
+  const posted = [];
+  const parentObject = top ? null : (parent || {
+    postMessage(data, origin) {
+      posted.push({ data, origin });
+      if (onPostMessage) onPostMessage(data);
+    },
+  });
+  const win = {
+    document: { baseURI },
+    location: { href, replace: (url) => replaced.push(url) },
+    addEventListener(type, fn) {
+      if (type === 'message') messageListeners.add(fn);
+    },
+    removeEventListener(type, fn) {
+      if (type === 'message') messageListeners.delete(fn);
+    },
+    setTimeout,
+    clearTimeout,
+    URL,
+    Yoroxy: {
+      config: { WISP_PATH: '/browser/wisp/' },
+      url: { abs: (p) => new URL(p, baseURI).href },
+    },
+  };
+  win.WebSocket = CustomWebSocket === undefined ? FakeWebSocket : CustomWebSocket;
+  win.parent = top ? win : parentObject;
+  const context = vm.createContext({
+    window: win,
+    URL,
+    console,
+    setTimeout,
+    clearTimeout,
+    Date,
+    encodeURIComponent,
+    Promise,
+  });
+  vm.runInContext(FALLBACK_SOURCE, context, { filename: 'container-fallback.js' });
+  return {
+    fallback: win.Yoroxy.containerFallback.create(),
+    win,
+    sockets,
+    replaced,
+    posted,
+    parentObject,
+    dispatch(event) {
+      for (const fn of messageListeners) fn(event);
+    },
+  };
+}
+
+describe('Ultraviolet fallback', () => {
+  it('?engine=uv skips the Wisp probe and goes straight to Ultraviolet', async () => {
+    const h = loadFallback({ baseURI: 'https://proxy.example/browser/container.html?engine=uv' });
+    assert.equal(await h.fallback.shouldFallback(), true);
+    assert.equal(h.sockets.length, 0, 'no WebSocket probe was made');
+  });
+
+  it('a Wisp WebSocket that opens keeps Scramjet; the result is cached', async () => {
+    const h = loadFallback();
+    assert.equal(h.sockets.length, 0);
+    const answer = h.fallback.shouldFallback();
+    assert.equal(h.sockets.length, 1);
+    assert.equal(h.sockets[0].url, 'wss://proxy.example/browser/wisp/');
+    h.sockets[0].emit('open');
+    assert.equal(await answer, false);
+    assert.equal(await h.fallback.shouldFallback(), false, 'second navigation uses the cache');
+    assert.equal(h.sockets.length, 1);
+  });
+
+  it('an error, a close before open, a timeout or no WebSocket at all falls back', async () => {
+    for (const fail of ['error', 'close']) {
+      const h = loadFallback();
+      const answer = h.fallback.shouldFallback();
+      h.sockets[0].emit(fail);
+      assert.equal(await answer, true, fail);
+      assert.equal(await h.fallback.shouldFallback(), true, `${fail}: cached`);
+      assert.equal(h.sockets.length, 1, `${fail}: cached`);
+    }
+
+    const throwing = loadFallback({
+      WebSocket: function Throwing() { throw new Error('blocked'); },
+    });
+    assert.equal(await throwing.fallback.shouldFallback(), true);
+
+    const none = loadFallback({ WebSocket: null });
+    assert.equal(await none.fallback.shouldFallback(), true);
+  });
+
+  it('open() ignores non-http(s) URLs', async () => {
+    const h = loadFallback();
+    assert.equal(await h.fallback.open('javascript:alert(1)'), 'none');
+    assert.equal(await h.fallback.open('file:///etc/passwd'), 'none');
+    assert.equal(h.posted.length, 0);
+  });
+
+  it('open() hands a URL to the parent and resolves parent on a matching ack', async () => {
+    const h = loadFallback();
+    const answer = h.fallback.open('https://example.com/page');
+    assert.equal(h.posted.length, 1);
+    const { data, origin } = h.posted[0];
+    assert.equal(origin, '*');
+    assert.equal(data.source, 'lanthanum-browser');
+    assert.equal(data.type, 'proxy-fallback');
+    assert.equal(data.url, 'https://example.com/page');
+    assert.equal(typeof data.id, 'string');
+
+    // Ack from another window, or with the wrong id, is ignored.
+    h.dispatch({ source: {}, data: { source: 'lanthanum-browser', type: 'proxy-fallback-ack', id: data.id } });
+    h.dispatch({ source: h.parentObject, data: { source: 'lanthanum-browser', type: 'proxy-fallback-ack', id: 'other' } });
+    h.dispatch({
+      source: h.parentObject,
+      data: { source: 'lanthanum-browser', type: 'proxy-fallback-ack', id: data.id },
+    });
+    assert.equal(await answer, 'parent');
+  });
+
+  it('open() resolves self when the parent does not acknowledge', async () => {
+    const h = loadFallback();
+    const started = Date.now();
+    assert.equal(await h.fallback.open('https://example.com/'), 'self');
+    assert.ok(Date.now() - started >= 300, 'waited for the acknowledgement');
+    assert.equal(h.replaced.length, 0, 'the caller decides where to load the page');
+  });
+
+  it('open() replaces a top-level document with the Ultraviolet page', async () => {
+    const h = loadFallback({ top: true });
+    assert.equal(await h.fallback.open('https://example.com/a b'), 'top');
+    assert.equal(
+      h.replaced[0],
+      'https://proxy.example/browser/uv.html?lanthanum=1&goto=https%3A%2F%2Fexample.com%2Fa%2520b',
+    );
+  });
+
+  it('the vendored Ultraviolet configuration stays under /browser/uv/ and uses /browser/bare/', () => {
+    const self = {};
+    const codec = { xor: { encode: (s) => s, decode: (s) => s } };
+    const context = vm.createContext({ self, Ultraviolet: { codec } });
+    vm.runInContext(fs.readFileSync(new URL('uv/uv.config.js', PUBLIC), 'utf8'), context, {
+      filename: 'uv.config.js',
+    });
+    const cfg = self.__uv$config;
+    assert.equal(cfg.prefix, '/browser/uv/service/');
+    assert.ok(cfg.prefix.startsWith('/browser/uv/'), 'the proxy prefix is below the service worker scope');
+    assert.equal(cfg.encodeUrl, codec.xor.encode);
+    assert.equal(cfg.decodeUrl, codec.xor.decode);
+    for (const key of ['handler', 'client', 'bundle', 'config', 'sw']) {
+      assert.ok(cfg[key].startsWith('/browser/uv/'), `${key} is under /browser/uv/`);
+      assert.ok(fs.existsSync(new URL(cfg[key].slice('/browser/'.length), PUBLIC)), `${cfg[key]} exists`);
+    }
+    assert.equal(cfg.bare, '/browser/bare/');
+
+    // The stock worker imports the bundle, config and uv.sw.js by relative name.
+    const sw = fs.readFileSync(new URL('uv/sw.js', PUBLIC), 'utf8');
+    assert.match(sw, /importScripts\('uv\.bundle\.js'\)/);
+    assert.match(sw, /importScripts\('uv\.config\.js'\)/);
+    assert.match(sw, /importScripts\(__uv\$config\.sw \|\| 'uv\.sw\.js'\)/);
+
+    // The page loads the same-origin vendored scripts and its own bundle.
+    const html = fs.readFileSync(new URL('uv.html', PUBLIC), 'utf8');
+    assert.match(html, /<script src="\/browser\/uv\/uv\.bundle\.js"><\/script>/);
+    assert.match(html, /<script src="\/browser\/uv\/uv\.config\.js"><\/script>/);
+    assert.match(html, /<script src="\/browser\/uv\/bare-mux\.js"><\/script>/);
+    assert.match(html, /<script src="\/browser\/assets\/dist\/uv\.js\?v=[0-9a-f]{12}"><\/script>/);
+
+    // The client registers its worker under /browser/uv/ and targets /browser/bare/.
+    const app = fs.readFileSync(new URL('assets/js/uv/uv-app.js', PUBLIC), 'utf8');
+    assert.match(app, /var SW_SCRIPT = '\/browser\/uv\/sw\.js';/);
+    assert.match(app, /var SW_SCOPE = '\/browser\/uv\/';/);
+    assert.match(app, /var BARE_ENDPOINT = '\/browser\/bare\/';/);
+    for (const rel of ['uv/sw.js', 'uv/worker.js', 'uv/bare-client.mjs', 'uv/bare-mux.js']) {
+      assert.ok(fs.existsSync(new URL(rel, PUBLIC)), rel);
+    }
+  });
+});

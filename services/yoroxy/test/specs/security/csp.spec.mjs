@@ -138,7 +138,7 @@ describe('security: Content-Security-Policy', () => {
         assert.doesNotMatch(scriptSrc, /unsafe-inline|'self'/, `${p}: scripts are not allowed by 'self' or inline`);
         assert.ok(csp.includes("object-src 'none'"), `${p}: object-src 'none'`);
         const lanthanumEmbeddable =
-          rel === 'container.html' || rel === 'horizon-ui.html' || rel.startsWith('internal/');
+          rel === 'container.html' || rel === 'uv.html' || rel === 'horizon-ui.html' || rel.startsWith('internal/');
         assert.equal(
           directive('frame-ancestors'),
           lanthanumEmbeddable

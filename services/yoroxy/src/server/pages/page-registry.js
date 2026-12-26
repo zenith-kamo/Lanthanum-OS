@@ -55,6 +55,7 @@ const SANDBOXED_UI_PAGES = Object.freeze(['horizon-ui.html']);
  */
 const PAGE_NEEDS = Object.freeze({
   'container.html': { frames: true, worker: true },
+  'uv.html': { frames: true, worker: true },
   'horizon-ui.html': { framed: true },
   'internal/controller-host.html': { wasm: true, worker: true, framed: true, dataConnect: true },
   'internal/newtab.html': { worker: true, framed: true },
@@ -132,7 +133,7 @@ export function buildShellPages({ publicDir, exposeTestHooks = false, allowLanth
   const built = new Map();
   for (const rel of listHtml(root)) {
     if (isUnderStaticRoot(rel)) {
-      throw new Error(`${rel}: HTML files are not allowed under assets/ or scramjet/ (those directories are served as static files)`);
+      throw new Error(`${rel}: HTML files are not allowed under assets/, scramjet/ or uv/ (those directories are served as static files)`);
     }
     const { html, hashes } = transformHtml(fs.readFileSync(path.join(root, rel), 'utf8'), root, rel, {
       inline: SANDBOXED_UI_PAGES.includes(rel),
@@ -145,7 +146,7 @@ export function buildShellPages({ publicDir, exposeTestHooks = false, allowLanth
     const all = [...page.hashes];
     const needs = PAGE_NEEDS[rel] || {};
     const lanthanumEmbeddable = allowLanthanumEmbedding &&
-      (rel === 'container.html' || rel === 'horizon-ui.html' ||
+      (rel === 'container.html' || rel === 'uv.html' || rel === 'horizon-ui.html' ||
         rel.startsWith('internal/'));
     const cspOptions = {
       sandboxedUi: SANDBOXED_UI_PAGES.includes(rel),

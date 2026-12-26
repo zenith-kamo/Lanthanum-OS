@@ -116,9 +116,24 @@ export const PAGES = [
       'assets/js/container/bridge-proxy.js',
       'assets/js/container/bridge-internal.js',
       'assets/js/container/container-scramjet.js',
+      'assets/js/container/container-fallback.js',
       'assets/js/container/tab-view.js',
       'assets/js/container/toast-registry.js',
       'assets/js/container/container.js',
+      'assets/js/common/boot-seal.js',
+    ],
+  },
+  {
+    html: 'uv.html',
+    name: 'uv',
+    vendored: [
+      '/browser/uv/uv.bundle.js',
+      '/browser/uv/uv.config.js',
+      '/browser/uv/bare-mux.js',
+    ],
+    css: ['assets/css/uv.css'],
+    js: [
+      'assets/js/uv/uv-app.js',
       'assets/js/common/boot-seal.js',
     ],
   },
@@ -723,8 +738,8 @@ function assertManifest() {
     const vendored = page.vendored ?? [];
     assertNoDuplicates(vendored, `vendored script in ${page.html}`);
     for (const url of vendored) {
-      if (!/^\/browser\/scramjet\/[a-z0-9.-]+\.js$/.test(url)) {
-        throw new Error(`${page.html}: vendored script is not a plain /browser/scramjet/*.js path: ${url}`);
+      if (!/^\/browser\/(?:scramjet|uv)\/[a-z0-9.-]+\.js$/.test(url)) {
+        throw new Error(`${page.html}: vendored script is not a plain /browser/scramjet/*.js or /browser/uv/*.js path: ${url}`);
       }
       if (!fs.existsSync(path.join(PUBLIC, stripBasePath(url)))) {
         throw new Error(`${page.html}: vendored script does not exist: ${url}`);

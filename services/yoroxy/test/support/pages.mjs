@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
-const STATIC_DIRS = /^(?:assets|scramjet)\//;
+const STATIC_DIRS = /^(?:assets|scramjet|uv)\//;
 
 function listHtml(dir, base = dir) {
   const out = [];

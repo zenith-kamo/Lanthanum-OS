@@ -1,8 +1,9 @@
 /*
- * Checks that the vendored Scramjet / Wisp files are exactly the ones
- * recorded in vendor/scramjet/checksums.json:
+ * Checks that the vendored Scramjet / Wisp / Ultraviolet files are exactly
+ * the ones recorded in vendor/scramjet/checksums.json:
  *
- *   public/scramjet/**    browser bundles served as static files
+ *   public/scramjet/**    Scramjet browser bundles served as static files
+ *   public/uv/**          Ultraviolet fallback bundles served as static files
  *   src/server/wisp/**    the Wisp server implementation
  *
  *   node scripts/verify-vendor.mjs            verify (exit 1 on any difference)
@@ -24,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RECORD = path.join(ROOT, 'vendor', 'scramjet', 'checksums.json');
-const VENDORED_DIRS = ['public/scramjet', 'src/server/wisp'];
+const VENDORED_DIRS = ['public/scramjet', 'public/uv', 'src/server/wisp'];
 
 const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
 

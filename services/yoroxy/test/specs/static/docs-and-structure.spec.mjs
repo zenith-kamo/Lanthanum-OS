@@ -30,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { covers } from '../../support/traceability.mjs';
 import { scanBrowserScripts } from '../../support/namespace-scan.mjs';
 import { PAGES, assertKnownTags, bundleCss, bundleJs, hashOf } from '../../../scripts/build-assets.mjs';
+import { BASE_URL } from '../../../src/server/base-path.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -90,11 +91,7 @@ describe('structure', () => {
     const banned = {
       'API_VERSION': 'the bridge has no version handshake',
       's.version ===': 'the bridge has no version handshake',
-      'legacySupport': 'Scramjet is the only proxy engine',
-      '@tomphttp/bare-server-node': 'Scramjet is the only proxy engine',
-      'x-bare-url': 'Wisp is the only proxy protocol',
-      'blockLocal': 'the SSRF guard is the allow-list in the Wisp filter',
-      '__uv$config': 'Scramjet is the only proxy engine',
+      'blockLocal': 'the SSRF guard is the allow-list in the Wisp/Bare filters',
       'encodeProxy': 'proxied URLs are Scramjet controller URLs',
       'existingTests': 'the test list is not split',
       'newTests': 'the test list is not split',
@@ -102,12 +99,12 @@ describe('structure', () => {
       'YOROXY_TEST_ALLOW_LOCAL_BARE': 'test-only switches are createServer options, not environment variables',
     };
     for (const f of files) {
-      if (f.startsWith('public/scramjet/') || f.startsWith('src/server/wisp/')) continue; // vendored bundles
+      if (f.startsWith('public/scramjet/') || f.startsWith('public/uv/') || f.startsWith('src/server/wisp/')) continue; // vendored bundles
       const text = read(f);
       for (const [needle, what] of Object.entries(banned)) assert.ok(!text.includes(needle), `${f} contains ${needle}: ${what}`);
     }
-    assert.ok(!fs.existsSync(path.join(root, 'public/uv')), 'public/ holds no proxy bundle besides scramjet/');
-    assert.ok(!fs.existsSync(path.join(root, 'vendor/uv')), 'vendor/ records only the Scramjet/Wisp files');
+    assert.ok(fs.existsSync(path.join(root, 'public/uv')), 'the Ultraviolet fallback bundle is vendored in public/uv/');
+    assert.ok(!fs.existsSync(path.join(root, 'vendor/uv')), 'vendor/ records the vendored files under vendor/scramjet/');
     assert.ok(!fs.existsSync(path.join(root, 'lib')), 'server code lives in src/server/, not lib/');
     assert.ok(!('main' in JSON.parse(read('package.json'))), 'package.json has no main');
   });
@@ -128,9 +125,9 @@ describe('structure', () => {
       // vendored script (controller-host), never a loose source file.
       const bundle = fs.readFileSync(path.join(root, `public/assets/dist/${page.name}.js`));
       const scripts = [...read(`public/${page.html}`).matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
-      assert.equal(scripts.at(-1), `/assets/dist/${page.name}.js?v=${hashOf(bundle)}`, `${page.html}: the bundle, by content hash, is the last script`);
+      assert.equal(scripts.at(-1), `${BASE_URL}assets/dist/${page.name}.js?v=${hashOf(bundle)}`, `${page.html}: the bundle, by content hash, is the last script`);
       for (const src of scripts.slice(0, -1)) {
-        assert.ok(src.startsWith('/scramjet/'), `${page.html}: only vendored scripts precede the bundle, got ${src}`);
+        assert.ok(src.startsWith(`${BASE_URL}scramjet/`) || src.startsWith(`${BASE_URL}uv/`), `${page.html}: only vendored scripts precede the bundle, got ${src}`);
       }
       // The bundle itself: boot-seal's namespace deletion is its tail.
       const tail = bundle.subarray(-300).toString('utf8');
@@ -186,9 +183,11 @@ describe('structure', () => {
       fs.cpSync(path.join(root, 'public/assets/css'), path.join(dir, 'public/assets/css'), { recursive: true });
       // The vendored files the pages reference (the build checks
       // they exist).
-      fs.cpSync(path.join(root, 'public/scramjet'), path.join(dir, 'public/scramjet'), {
-        recursive: true,
-      });
+      for (const vendored of ['public/scramjet', 'public/uv']) {
+        fs.cpSync(path.join(root, vendored), path.join(dir, vendored), {
+          recursive: true,
+        });
+      }
       for (const page of PAGES) {
         const dest = path.join(dir, 'public', page.html);
         fs.mkdirSync(path.dirname(dest), { recursive: true });

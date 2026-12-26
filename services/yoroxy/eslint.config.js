@@ -11,9 +11,9 @@
  *                          Node ES modules (the HTTP server, maintenance scripts)
  *   - test/**              Node ES modules that also embed browser code inside
  *                          page.evaluate(), hence both sets of globals
- * The vendored bundles in public/scramjet/ and src/server/wisp/** are not
- * linted; public/scramjet/sw.js is this repository's own service worker
- * entry and is.
+ * The vendored bundles in public/scramjet/, public/uv/ and
+ * src/server/wisp/** are not linted; public/scramjet/sw.js is this
+ * repository's own service worker entry and is.
  */
 import js from '@eslint/js';
 import globals from 'globals';
@@ -27,6 +27,7 @@ export default [
       'public/scramjet/controller.sw.js',
       'public/scramjet/libcurl.js',
       'public/scramjet/scramjet.js',
+      'public/uv/**',
       'public/assets/dist/**',
       'src/server/wisp/**',
       'test/reports/**',

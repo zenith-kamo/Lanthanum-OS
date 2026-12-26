@@ -27,6 +27,7 @@ registerApp({
 
     const PROBE_TIMEOUT_MS = 4000;
     let connectSeq = 0;
+    let target = '';
     const reachable = async (instance, signal) => {
       try {
         const res = await fetch(instance + '/container.html?lanthanum=1', {
@@ -45,7 +46,7 @@ registerApp({
         .map((value) => { try { return LanthanumBrowserSettings.normalize(value); } catch { return null; } })
         .filter(Boolean);
       if (!list.length) return;
-      let target = list[0];
+      target = list[0];
       /* 自動では現在のドメインを先に試し、届かなければ次の候補へ切り替える */
       if (list.length > 1) {
         const ctl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -67,8 +68,45 @@ registerApp({
       connect(candidates);
     };
     const onInstanceChange = () => connectCurrent();
+    const webUrl = (value) => {
+      if (typeof value !== 'string' || !value || value.length > 8192) return null;
+      try {
+        const url = new URL(value);
+        if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !url.hostname) return null;
+        return url.href;
+      } catch {
+        return null;
+      }
+    };
+    /* The browser page falls back to Ultraviolet when Scramjet cannot
+     * reach Wisp. Its container asks its parent frame to replace it with
+     * /browser/uv.html; only a message from this app's own frame counts. */
+    const onFallbackMessage = (event) => {
+      if (!event.source || event.source !== frame.contentWindow) return;
+      const data = event.data;
+      if (!data || typeof data !== 'object' ||
+          data.source !== 'lanthanum-browser' || data.type !== 'proxy-fallback') return;
+      if (typeof data.id !== 'string' || !data.id || data.id.length > 128) return;
+      const url = webUrl(data.url);
+      if (!url || !target) return;
+      try {
+        event.source.postMessage({
+          source: 'lanthanum-browser',
+          type: 'proxy-fallback-ack',
+          id: data.id,
+        }, '*');
+      } catch {
+        return;
+      }
+      frame.src = target.replace(/\/+$/, '') +
+        '/uv.html?lanthanum=1&goto=' + encodeURIComponent(url);
+    };
     window.addEventListener('lanthanum-browser-instance-change', onInstanceChange);
+    window.addEventListener('message', onFallbackMessage);
     connectCurrent();
-    return () => window.removeEventListener('lanthanum-browser-instance-change', onInstanceChange);
+    return () => {
+      window.removeEventListener('lanthanum-browser-instance-change', onInstanceChange);
+      window.removeEventListener('message', onFallbackMessage);
+    };
   },
 });

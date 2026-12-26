@@ -1,6 +1,6 @@
-# Vendored files (Scramjet / Wisp)
+# Vendored files (Scramjet / Wisp / Ultraviolet)
 
-The proxy engine consists of Scramjet + the libcurl transport on the browser side and the Wisp server on the server side. Both are copied from npm packages and vendored here, with local patches. Checksums are recorded in `checksums.json` in this directory and verified with `npm run verify:vendor`. The runtime npm dependencies are `ws` and `ipaddr.js`; the vendored Wisp code also uses this repository's `src/server/log-limit.js`, `src/server/metrics.js`, and `src/server/ip-address.js`.
+The proxy engine consists of Scramjet + the libcurl transport on the browser side and the Wisp server on the server side, with an Ultraviolet fallback over the Bare protocol when Wisp is unreachable. These are copied from npm packages and vendored here, with local patches where noted. Checksums are recorded in `checksums.json` in this directory and verified with `npm run verify:vendor`. The runtime npm dependencies are `ws`, `ipaddr.js`, and `@tomphttp/bare-server-node`; the vendored Wisp code also uses this repository's `src/server/log-limit.js`, `src/server/metrics.js`, and `src/server/ip-address.js`.
 
 ## Browser bundles (`public/scramjet/`)
 
@@ -37,13 +37,26 @@ Each vendored file carries one `Yoroxy patch` comment at the top summarising its
 - `server/options.js`: holds only the settings the server actually reads, including `wisp_version: 2`. The limits: streams 256 per connection, 32 per host on one connection, and aggregate budgets of 512 per client, 64 per client and destination host, and 4096 overall; streams still connecting, plus concurrent extra connection attempts, 128 per client and 512 overall; counted queued bytes 16 MiB per connection, 64 MiB per client, and 256 MiB overall, with the 4 MiB inbound-queue, 2 MiB unflushed-send, and 64 KiB control-frame caps above; the DNS cache and deadlines above; a 128-packet client send window; and the 30-minute idle timeout. (The 8 MiB / 256-packet per-stream send-queue limits and the invalid-packet, ping, and handshake limits live in `server/connection.js`; the 1 MiB frame cap in `server/http.js`; the connection caps — 32 per client, 512 overall in the standard limit profile (`src/server/limits.js`) — and the connection and CONNECT rate limits in the gateway, `src/server/wisp-gateway.js` and `src/server/create-server.js`.)
 - `logging.js`: leveled logging (the default level is INFO; the gateway sets WARN on import, so destinations are logged only at info/debug) with rate-limited warning and error variants for events a client can trigger at will, backed by `src/server/log-limit.js`.
 
+## Ultraviolet fallback (`public/uv/`)
+
+The fallback browser page `/browser/uv.html` uses Ultraviolet, served from `public/uv/` (URL prefix `/uv/`):
+
+| File | Source package | License |
+| --- | --- | --- |
+| `uv.bundle.js`, `uv.handler.js`, `uv.client.js`, `uv.sw.js`, `sw.js` | `@titaniumnetwork-dev/ultraviolet@3.2.10` | AGPL-3.0 (bundled `LICENSE-ultraviolet`; package.json metadata says MIT, the license file governs) |
+| `bare-mux.js`, `worker.js` | `bare-mux@2.1.9` | MIT (`LICENSE-bare-mux`) |
+| `bare-client.mjs` | `bare-as-module3@2.2.5` | LGPL-3.0 (`LICENSE-bare-as-module3`) |
+| `uv.config.js` | This repository (configuration: prefix `/browser/uv/service/`, same-origin `/browser/uv/` assets, `bare: '/browser/bare/'`, XOR codec) | AGPL-3.0-only |
+
+Server side, the Bare transport is provided by `@tomphttp/bare-server-node@2.0.6` (`services/yoroxy/package.json`), license **GPL-3.0** (`LICENSE-bare-server-node`), and the repository root `LICENSE` is the AGPL-3.0 text. The Bare server is mounted at `/browser/bare/` only (`src/server/bare-gateway.js`), imported lazily on first request, and shares the same-site/`ALLOWED_ORIGINS` gate, per-client rate limits, destination port policy and address allow-list as Wisp. The Ultraviolet service worker is registered with scope `/browser/uv/` and only intercepts `/browser/uv/service/` URLs, so it does not conflict with the Scramjet worker at `/sw.js` (scope `/`).
+
 ## Checksum verification
 
 ```sh
 npm run verify:vendor
 ```
 
-This compares every file under `public/scramjet/**` and `src/server/wisp/**` against `checksums.json` (SHA-256 of the contents; a symlink is recorded by its target text and other special files by kind, never followed or opened). It fails if a file is unrecorded, missing, or different, and says how to re-record. `npm test` and `npm run check` run it before the tests, and CI runs it as its own step, so a vendored change whose checksums were not re-recorded fails locally first. `.gitattributes` keeps checkout from rewriting these files' line endings, so the bytes verified are the bytes recorded.
+This compares every file under `public/scramjet/**`, `public/uv/**` and `src/server/wisp/**` against `checksums.json` (SHA-256 of the contents; a symlink is recorded by its target text and other special files by kind, never followed or opened). It fails if a file is unrecorded, missing, or different, and says how to re-record. `npm test` and `npm run check` run it before the tests, and CI runs it as its own step, so a vendored change whose checksums were not re-recorded fails locally first. `.gitattributes` keeps checkout from rewriting these files' line endings, so the bytes verified are the bytes recorded.
 
 ## Updating
 

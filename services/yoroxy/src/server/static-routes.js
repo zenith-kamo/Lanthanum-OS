@@ -72,6 +72,7 @@ const COMPRESS_MIN_BYTES = 1024;
 const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const CONTENT_TYPES = Object.freeze({
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.wasm': 'application/wasm',
   '.json': 'application/json',
@@ -83,13 +84,16 @@ const CONTENT_TYPES = Object.freeze({
   '.txt': 'text/plain; charset=utf-8',
   '.woff2': 'font/woff2',
 });
-const COMPRESSIBLE = new Set(['.js', '.css', '.wasm', '.json', '.svg', '.txt']);
+const COMPRESSIBLE = new Set(['.js', '.mjs', '.css', '.wasm', '.json', '.svg', '.txt']);
 // The large bodies a first web navigation needs, prewarmed after listen.
 const PREWARM_PATHS = [
   '/scramjet/libcurl.wasm',
   '/scramjet/scramjet.wasm',
   '/scramjet/scramjet.js',
   '/scramjet/libcurl.js',
+  '/uv/uv.bundle.js',
+  '/uv/uv.handler.js',
+  '/uv/uv.client.js',
 ];
 
 /*

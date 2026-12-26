@@ -61,6 +61,7 @@ describe('structure rules', () => {
       container: ['common', 'protocol', 'container'],
       ui: ['common', 'protocol', 'ui'],
       pages: ['common', 'pages'],
+      uv: ['common', 'uv'],
     };
     const dirOf = (f) => f.split('/')[3];
     for (const f of files) {
@@ -74,7 +75,7 @@ describe('structure rules', () => {
   it('R-DOC-01: every *.md file named in the code exists', () => {
     covers('R-DOC-01', ['DOC-REFERENCES']);
     const skipped = new Set(['package-lock.json']);
-    const isVendored = (f) => f.startsWith('public/scramjet/') || f.startsWith('src/server/wisp/');
+    const isVendored = (f) => f.startsWith('public/scramjet/') || f.startsWith('public/uv/') || f.startsWith('src/server/wisp/');
     const files = walk('.', (f) => /\.(m?js|html|css|json)$/.test(f) && !skipped.has(f) && !isVendored(f) && !f.startsWith('test/visual/baselines'));
     for (const f of files) {
       for (const m of read(f).matchAll(/[A-Za-z0-9_./-]+\.md\b/g)) {

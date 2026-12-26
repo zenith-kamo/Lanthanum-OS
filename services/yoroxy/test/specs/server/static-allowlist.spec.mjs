@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { covers } from '../../support/traceability.mjs';
 import { createServer } from '../../../src/server/create-server.js';
+import { BASE_URL } from '../../../src/server/base-path.js';
 
 const realPublic = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../public');
 
@@ -54,6 +55,8 @@ function makeSite() {
   put('assets/.hidden', 'TOP-SECRET');
   put('scramjet/b.js', 'var b = 2;');
   put('scramjet/sw.js', 'var sw = 3;');
+  put('uv/uv.bundle.js', 'var uv = 4;');
+  put('uv/sw.js', 'var uvsw = 5;');
   put('other/c.js', 'TOP-SECRET');
   return { dir, put };
 }
@@ -64,26 +67,29 @@ describe('static files', () => {
     const site = makeSite();
     const app = await listen(site.dir);
     try {
-      for (const p of ['/secret.txt', '/.env', '/private/data.json', '/assets/.hidden', '/assets/', '/assets/js/a.js', '/assets/css/a.css', '/scramjet/', '/other/c.js', '/wisp/', '/bare/']) {
-        const res = await rawGet(app.port, p);
+      for (const p of ['secret.txt', '.env', 'private/data.json', 'assets/.hidden', 'assets/', 'assets/js/a.js', 'assets/css/a.css', 'scramjet/', 'other/c.js', 'wisp/', 'bare/']) {
+        const res = await rawGet(app.port, BASE_URL + p);
         assert.equal(res.status, 404, `${p} must be 404`);
         assert.ok(!res.body.includes('TOP-SECRET'), p);
       }
-      for (const p of ['/assets/../secret.txt', '/scramjet/../secret.txt', '/%2e%2e/secret.txt', '/assets/%2e%2e/secret.txt', '/assets/..%2fsecret.txt', '/assets/%2e%2e%2fsecret.txt']) {
-        const res = await rawGet(app.port, p);
+      for (const p of ['assets/../secret.txt', 'scramjet/../secret.txt', '%2e%2e/secret.txt', 'assets/%2e%2e/secret.txt', 'assets/..%2fsecret.txt', 'assets/%2e%2e%2fsecret.txt']) {
+        const res = await rawGet(app.port, BASE_URL + p);
         assert.notEqual(res.status, 200, `${p} must not be served`);
         assert.ok(!res.body.includes('TOP-SECRET'), p);
       }
-      const a = await rawGet(app.port, '/assets/dist/a.js');
+      const a = await rawGet(app.port, BASE_URL + 'assets/dist/a.js');
       assert.equal(a.status, 200);
       assert.equal(a.body, 'var a = 1;');
-      assert.equal((await rawGet(app.port, '/scramjet/b.js')).status, 200);
-      // The service worker entry is also served at the root, with the header
-      // that allows its root scope.
-      const sw = await rawGet(app.port, '/sw.js');
+      assert.equal((await rawGet(app.port, BASE_URL + 'scramjet/b.js')).status, 200);
+      const uv = await rawGet(app.port, BASE_URL + 'uv/uv.bundle.js');
+      assert.equal(uv.status, 200);
+      assert.equal(uv.body, 'var uv = 4;');
+      // The service worker entry is served at the mount root, with the header
+      // that allows its mount-root scope.
+      const sw = await rawGet(app.port, BASE_URL + 'sw.js');
       assert.equal(sw.status, 200);
       assert.equal(sw.body, 'var sw = 3;');
-      assert.equal(sw.headers['service-worker-allowed'], '/');
+      assert.equal(sw.headers['service-worker-allowed'], BASE_URL);
       assert.match(sw.headers['cache-control'], /no-cache/);
     } finally {
       await app.close();
@@ -92,10 +98,10 @@ describe('static files', () => {
 
   it('R-SEC-01: the server refuses to start when assets/ or scramjet/ holds an HTML file', () => {
     covers('R-SEC-01b', ['STATIC-ALLOWLIST']);
-    for (const where of ['assets/x.html', 'scramjet/y.html', 'assets/deep/z.HTML']) {
+    for (const where of ['assets/x.html', 'scramjet/y.html', 'uv/z.html', 'assets/deep/z.HTML']) {
       const site = makeSite();
       site.put(where, '<!doctype html><html><head></head><body></body></html>');
-      assert.throws(() => createServer({ publicDir: site.dir }), /not allowed under assets\/ or scramjet\//, where);
+      assert.throws(() => createServer({ publicDir: site.dir }), /not allowed under assets\/, scramjet\/ or uv\//, where);
     }
   });
 
@@ -103,23 +109,24 @@ describe('static files', () => {
     covers('R-SEC-02', ['CSP-STYLE-POLICY']);
     const app = await listen(realPublic);
     try {
-      const launcher = await rawGet(app.port, '/');
-      assert.match(launcher.headers['content-security-policy'], /frame-ancestors 'none'/);
-      assert.equal(launcher.headers['x-frame-options'], 'DENY');
-      const container = await rawGet(app.port, '/container.html');
+      // Standalone Yoroxy has no root document; Lanthanum OS serves that
+      // page itself. /browser/ maps to container.html.
+      const root = await rawGet(app.port, '/');
+      assert.equal(root.status, 404);
+      const container = await rawGet(app.port, BASE_URL + 'container.html');
       assert.match(container.headers['content-security-policy'], /frame-ancestors 'self' file: http: https:/);
       assert.equal(container.headers['x-frame-options'], undefined);
       const pages = [];
       const walk = (dir) => {
         for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
           if (e.isDirectory()) walk(path.join(dir, e.name));
-          else if (e.name.endsWith('.html')) pages.push('/' + path.relative(realPublic, path.join(dir, e.name)).split(path.sep).join('/'));
+          else if (e.name.endsWith('.html')) pages.push(path.relative(realPublic, path.join(dir, e.name)).split(path.sep).join('/'));
         }
       };
       walk(realPublic);
       assert.ok(pages.length >= 6);
       for (const p of pages) {
-        const res = await rawGet(app.port, p);
+        const res = await rawGet(app.port, BASE_URL + p);
         assert.equal(res.status, 200, p);
         const header = res.headers['content-security-policy'];
         const meta = res.body.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1];
@@ -143,16 +150,15 @@ describe('static files', () => {
   it('allows iframe embedding in local and public mode', async () => {
     const app = await listen(realPublic, true);
     try {
-      for (const path of ['/container.html', '/shell-ui.html', '/horizon-ui.html', '/internal/newtab.html', '/internal/controller-host.html']) {
-        const page = await rawGet(app.port, path);
+      for (const path of ['', 'container.html', 'uv.html', 'horizon-ui.html', 'internal/newtab.html', 'internal/controller-host.html']) {
+        const page = await rawGet(app.port, BASE_URL + path);
         assert.equal(page.status, 200, path);
         assert.match(page.headers['content-security-policy'], /(?:^|; )frame-ancestors 'self' file: http: https:(?:;|$)/, path);
         assert.equal(page.headers['x-frame-options'], undefined, path);
       }
 
-      const launcher = await rawGet(app.port, '/');
-      assert.match(launcher.headers['content-security-policy'], /frame-ancestors 'none'/);
-      assert.equal(launcher.headers['x-frame-options'], 'DENY');
+      const root = await rawGet(app.port, '/');
+      assert.equal(root.status, 404);
     } finally {
       await app.close();
     }

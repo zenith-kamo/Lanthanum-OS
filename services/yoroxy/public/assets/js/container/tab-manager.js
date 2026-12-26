@@ -563,28 +563,25 @@
         var run = function () {
           if (tab.closed || tab.navToken !== token) return null;
           return new Promise(function (resolve, reject) {
-            var timer = setTimeout(function () {
-              reject(new Error('proxy navigation timed out'));
-            }, WEB_NAV_TIMEOUT_MS);
-            var started;
-            try {
-              started = opts.scramjet.navigate(tab, url, function () {
-                return !tab.closed && tab.navToken === token;
-              });
-            } catch (err) {
-              clearTimeout(timer);
-              reject(err);
-              return;
+            var settled = false;
+            var timer = null;
+            var fallbackTried = false;
+
+            function finish(fn, value) {
+              if (settled) return;
+              settled = true;
+              if (timer) clearTimeout(timer);
+              fn(value);
             }
-            Promise.resolve(started).then(function (value) {
-              clearTimeout(timer);
-              /* The load has been handed to the frame. Until this point a
-               * load or same-document step in the tab is the page's own
-               * navigation, and it supersedes this delayed one (onLoad,
-               * watchNavigation, tab-sync-poller.js); from here, loads are
-               * this navigation's outcome. This runs in a microtask after
-               * the load starts, before any load or navigation event for
-               * it can be delivered. */
+
+            /* The load has been handed to the frame (Scramjet or the
+             * Ultraviolet fallback page). Until this point a load or
+             * same-document step in the tab is the page's own navigation,
+             * and it supersedes this delayed one (onLoad, watchNavigation,
+             * tab-sync-poller.js); from here, loads are this navigation's
+             * outcome. This runs in a microtask after the load starts,
+             * before any load or navigation event for it can be delivered. */
+            function handed(value) {
               if (!tab.closed && tab.navToken === token) {
                 tab.navStartedToken = token;
                 /* The frame now holds the new page, so the interface may
@@ -594,10 +591,101 @@
                   emit('update', tab);
                 }
               }
-              resolve(value);
-            }, function (err) {
-              clearTimeout(timer);
-              reject(err);
+              finish(resolve, value);
+            }
+
+            function loadFallback(failure) {
+              if (settled) return;
+              if (fallbackTried || !opts.fallback) {
+                finish(reject, failure);
+                return;
+              }
+              fallbackTried = true;
+              if (timer) {
+                clearTimeout(timer);
+                timer = null;
+              }
+              var opening;
+              try {
+                opening = opts.fallback.open(url);
+              } catch (err) {
+                finish(reject, failure);
+                return;
+              }
+              Promise.resolve(opening).then(function (where) {
+                if (where === 'none') {
+                  finish(reject, failure);
+                  return;
+                }
+                if (where === 'self' && !tab.closed && tab.navToken === token) {
+                  var target = Y.url.abs('/browser/uv.html?lanthanum=1&goto=' +
+                    encodeURIComponent(url));
+                  var loaded = false;
+                  try {
+                    var win = tab.iframe.contentWindow;
+                    if (win && win.location.href !== 'about:blank') {
+                      win.location.assign(target);
+                      loaded = true;
+                    }
+                  } catch (err) { loaded = false; }
+                  if (!loaded) tab.iframe.src = target;
+                }
+                handed();
+              }, function () {
+                finish(reject, failure);
+              });
+            }
+
+            function startScramjet() {
+              if (settled) return;
+              if (tab.closed || tab.navToken !== token) {
+                finish(resolve, null);
+                return;
+              }
+              timer = setTimeout(function () {
+                loadFallback(new Error('proxy navigation timed out'));
+              }, WEB_NAV_TIMEOUT_MS);
+              var started;
+              try {
+                started = opts.scramjet.navigate(tab, url, function () {
+                  return !tab.closed && tab.navToken === token;
+                });
+              } catch (err) {
+                loadFallback(err);
+                return;
+              }
+              Promise.resolve(started).then(function (value) {
+                handed(value);
+              }, function (err) {
+                loadFallback(err);
+              });
+            }
+
+            /* A Wisp WebSocket that cannot open means Scramjet cannot
+             * load anything: switch to Ultraviolet before starting the
+             * controller instead of waiting for its whole budget. A
+             * healthy Wisp proceeds to Scramjet as before. The preflight
+             * is bounded (container-fallback.js) and never rejects. */
+            var useFallback;
+            if (opts.fallback) {
+              try {
+                useFallback = opts.fallback.shouldFallback();
+              } catch (err) {
+                useFallback = Promise.resolve(false);
+              }
+            } else {
+              useFallback = Promise.resolve(false);
+            }
+            Promise.resolve(useFallback).then(function (fallback) {
+              if (settled) return;
+              if (tab.closed || tab.navToken !== token) {
+                finish(resolve, null);
+                return;
+              }
+              if (fallback) loadFallback(new Error('Wisp is unavailable'));
+              else startScramjet();
+            }, function () {
+              startScramjet();
             });
           });
         };

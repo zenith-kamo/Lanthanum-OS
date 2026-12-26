@@ -66,6 +66,8 @@ import {
 } from './error-handlers.js';
 import { securityHeaderLines } from './security-headers.js';
 
+/* Ultraviolet's Bare endpoint (mounted below the site path, see bare-gateway.js). */
+const BARE_PATH = '/browser/bare/';
 const DEFAULT_PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
 
 /*
@@ -175,10 +177,62 @@ export function createServer({
   // connection in wisp-gateway.js; local mode and tests may allow it for
   // everyone.
   const limiter = disableRateLimit || local ? null : createRateLimiter(rateLimit);
-
   let gateway = null;
   let gatewayLoading = null;
+
+  /*
+   * Ultraviolet's Bare server (/browser/bare/) is the fallback transport
+   * when the Wisp WebSocket cannot be reached. Like the Wisp gateway it
+   * is imported on first use, never at start-up.
+   */
+  let bareGateway = null;
+  let bareLoading = null;
   let closed = false;
+  function loadBareGateway() {
+    if (!bareLoading) {
+      bareLoading = import('./bare-gateway.js').then(
+        ({ createBareGateway }) => {
+          bareGateway = createBareGateway({
+            trustedProxy,
+            trustedProxySources,
+            allowedOrigins,
+            allowLocalTargets: allowLocalTargets || local,
+            destinationCidrs,
+            destinationAccess,
+            destinationPorts,
+            disableRateLimit,
+            local,
+          });
+          if (closed) bareGateway.close();
+          return bareGateway;
+        },
+        (err) => {
+          bareLoading = null;
+          throw err;
+        },
+      );
+    }
+    return bareLoading;
+  }
+  function barePathOf(req) {
+    const raw = typeof req.url === 'string' ? req.url : '';
+    let target = raw;
+    if (target.startsWith('http://') || target.startsWith('https://')) {
+      try { target = new URL(target).pathname; } catch { return null; }
+    }
+    const pathname = target.split('?')[0];
+    return pathname.startsWith(BARE_PATH) ? pathname : null;
+  }
+  function refuseEarly(res, status, message) {
+    const payload = Buffer.from(message);
+    res.writeHead(status, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Length': String(payload.length),
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(payload);
+  }
   function loadGateway() {
     if (!gatewayLoading) {
       gatewayLoading = import('./wisp-gateway.js').then(
@@ -220,6 +274,27 @@ export function createServer({
       }
       if (isWispDiagPath(req)) {
         handleWispDiag(req, res);
+        return;
+      }
+      if (barePathOf(req) !== null) {
+        if (hasDuplicateHost(req) || isMissingHost(req)) {
+          refuseEarly(res, 400, 'bad request');
+          return;
+        }
+        if (closed) {
+          refuseEarly(res, 503, 'server closing');
+          return;
+        }
+        loadBareGateway().then(
+          (loaded) => {
+            if (closed) {
+              refuseEarly(res, 503, 'server closing');
+              return;
+            }
+            loaded.handleRequest(req, res).catch((err) => handleRoutingError(err, res, req));
+          },
+          (err) => handleRoutingError(err, res, req),
+        );
         return;
       }
       // A plain HTTP request to the Wisp path means the upgrade headers
@@ -280,6 +355,25 @@ export function createServer({
       return;
     }
     const url = typeof req.url === 'string' ? req.url : '';
+    if (url.split('?')[0].startsWith(BARE_PATH)) {
+      if (closed) {
+        socket.destroy();
+        return;
+      }
+      loadBareGateway().then(
+        (loaded) => {
+          if (closed || socket.destroyed) {
+            socket.destroy();
+            return;
+          }
+          loaded.handleUpgrade(req, socket, head).catch(() => {
+            if (!socket.destroyed) socket.destroy();
+          });
+        },
+        (err) => handleUpgradeError(err, socket),
+      );
+      return;
+    }
     if (url.split('?')[0] !== WISP_PATH) {
       socket.destroy();
       return;
@@ -428,6 +522,8 @@ export function createServer({
       // still owed here.
       if (gateway) gateway.close();
       else if (limiter) limiter.dispose();
+      if (!bareGateway && bareLoading) await bareLoading.catch(() => {});
+      if (bareGateway) bareGateway.close();
       if (staticLimiter) staticLimiter.dispose();
       server.closeIdleConnections();
       const sweep = setInterval(() => server.closeIdleConnections(), CLOSE_IDLE_SWEEP_MS);
