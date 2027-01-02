@@ -15,9 +15,12 @@ registerApp({
    * content size plus the 38px title bar. */
   w: 349,
   h: 778,
+  /* コンテンツ領域の比率を固定し、リサイズでも余白ができないようにする */
+  aspect: 349 / 740,
   desk: true,
   render(body) {
     const root = el('section', 'browser-app phone-app');
+    const viewport = el('div', 'phone-viewport');
     const frame = el('iframe', 'browser-frame phone-frame');
     frame.title = '仮想スマホ';
     frame.allow = [
@@ -30,8 +33,31 @@ registerApp({
       'usb *', 'web-share *', 'window-management *', 'xr-spatial-tracking *',
     ].join('; ');
     frame.referrerPolicy = 'no-referrer';
-    root.append(frame);
+    viewport.append(frame);
+    root.append(viewport);
     body.append(root);
+
+    /* Appetize は端末を 349x740 CSS px で描画し、iframe のサイズには追従しない。
+     * iframe は論理サイズのまま置き、ウインドウに合わせて transform で拡大縮小する。 */
+    const PHONE_W = 349,
+      PHONE_H = 740;
+    const applyScale = (entries) => {
+      /* ウインドウの開閉アニメーションは祖先の transform なので、
+       * getBoundingClientRect ではなく未変形のレイアウトサイズを使う。 */
+      const entry = entries && entries[entries.length - 1];
+      const w = entry && entry.contentRect ? entry.contentRect.width : viewport.clientWidth;
+      const h = entry && entry.contentRect ? entry.contentRect.height : viewport.clientHeight;
+      if (!w || !h) return;
+      const scale = Math.max(w / PHONE_W, h / PHONE_H);
+      frame.style.transform = `scale(${scale})`;
+    };
+    let resizeObserver = null;
+    if (typeof ResizeObserver === 'function') {
+      resizeObserver = new ResizeObserver(applyScale);
+      resizeObserver.observe(viewport);
+    }
+    window.addEventListener('resize', applyScale);
+    requestAnimationFrame(applyScale);
 
     const PROBE_TIMEOUT_MS = 4000;
     let connectSeq = 0;
@@ -93,6 +119,8 @@ registerApp({
     return () => {
       window.removeEventListener('lanthanum-browser-instance-change', onSettingsChange);
       window.removeEventListener('lanthanum-browser-engine-change', onSettingsChange);
+      window.removeEventListener('resize', applyScale);
+      if (resizeObserver) resizeObserver.disconnect();
     };
   },
 });

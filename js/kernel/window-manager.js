@@ -18,6 +18,28 @@ function bindTap(el, fn) {
     fn(e);
   };
 }
+/* タイトルバーの高さ (css/style.css の .tb) */
+const WIN_TB_H = 38;
+/* aspect 付きのアプリはコンテンツ領域 (タイトルバーを除く) の縦横比を固定する */
+function aspectFitSize(aspect, maxW, maxH, tbH, minW) {
+  let ww = maxW;
+  let hh = ww / aspect + tbH;
+  if (hh > maxH) {
+    hh = maxH;
+    ww = Math.max(minW || 1, (hh - tbH) * aspect);
+    hh = ww / aspect + tbH;
+  }
+  return { w: ww, h: hh };
+}
+function aspectFitRect(aspect, rect, tbH, minW) {
+  const fit = aspectFitSize(aspect, rect.width, rect.height, tbH, minW);
+  return {
+    left: rect.left + (rect.width - fit.w) / 2,
+    top: rect.top + (rect.height - fit.h) / 2,
+    width: fit.w,
+    height: fit.h,
+  };
+}
 function openApp(id, opt) {
   const a = apps[id];
   if (!a || (a.external && a.hidden)) {
@@ -38,15 +60,27 @@ function openApp(id, opt) {
     return;
   }
   const n = wins.size,
-    w = { id: ++wid, app: id, max: false, min: false, el: el('div', 'win opening') };
+    w = {
+      id: ++wid,
+      app: id,
+      max: false,
+      min: false,
+      aspect: a.aspect || 0,
+      el: el('div', 'win opening'),
+    };
   if (id === 'finder') w.el.classList.add('finder-window');
   w.el.innerHTML =
     `<div class="tb"><div class="tl"><i class="r"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></i><i class="y"><svg viewBox="0 0 12 12"><path d="M2.5 6h7"/></svg></i><i class="g"><svg viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7"/></svg></i></div><span class="tt">${a.name}</span></div><div class="body"></div>` +
     ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
       .map((d) => `<div class="rz" data-d="${d}"></div>`)
       .join('');
-  const W = Math.min(a.w || 640, Math.max(1, innerWidth - 8)),
+  let W = Math.min(a.w || 640, Math.max(1, innerWidth - 8)),
     H = Math.min(a.h || 440, Math.max(1, innerHeight - 36));
+  if (w.aspect) {
+    const fit = aspectFitSize(w.aspect, W, H, WIN_TB_H, 1);
+    W = fit.w;
+    H = fit.h;
+  }
   Object.assign(w.el.style, {
     width: W + 'px',
     height: H + 'px',
@@ -87,6 +121,9 @@ function openApp(id, opt) {
       w.el.style.left = m.clientX - ox + 'px';
       w.el.style.top = clamp(m.clientY - oy, 28, innerHeight - 40) + 'px';
       snapPreview = windowSnapRect(m.clientX, m.clientY);
+      if (snapPreview && w.aspect) {
+        snapPreview = aspectFitRect(w.aspect, snapPreview, WIN_TB_H, 1);
+      }
       showSnapPreview(snapPreview);
     };
     const finishDrag = (m, commit) => {
@@ -123,10 +160,54 @@ function openApp(id, opt) {
             w: w.el.offsetWidth,
             h: w.el.offsetHeight,
           };
+        const tbH = Math.round(tb.getBoundingClientRect().height) || WIN_TB_H;
         h.onpointermove = (m) => {
           let { l, t, w: ww, h: hh } = r;
           const dx = m.clientX - r.x,
             dy = m.clientY - r.y;
+          if (w.aspect) {
+            /* コンテンツ領域の比率を固定: 幅か高さのどちらか一方から他方を導く */
+            const aspect = w.aspect;
+            const right = r.l + r.w,
+              bottom = r.t + r.h;
+            const horiz = d.includes('e') || d.includes('w');
+            const vert = d.includes('n') || d.includes('s');
+            let newW;
+            if (horiz && vert) {
+              const wFromDx = d.includes('e') ? r.w + dx : r.w - dx;
+              const wFromDy =
+                (d.includes('n') ? r.h - dy : r.h + dy - tbH) * aspect;
+              newW = Math.abs(wFromDx - r.w) >= Math.abs(wFromDy - r.w)
+                ? wFromDx
+                : wFromDy;
+            } else if (horiz) {
+              newW = d.includes('e') ? r.w + dx : r.w - dx;
+            } else {
+              const newH = d.includes('n') ? r.h - dy : r.h + dy;
+              newW = (newH - tbH) * aspect;
+            }
+            newW = Math.max(320, newW);
+            let newH = newW / aspect + tbH;
+            if (d.includes('w')) l = right - newW;
+            if (d.includes('n')) {
+              t = bottom - newH;
+              if (t < 28) {
+                t = 28;
+                newH = bottom - t;
+                newW = Math.max(320, (newH - tbH) * aspect);
+                newH = newW / aspect + tbH;
+                t = bottom - newH;
+                if (d.includes('w')) l = right - newW;
+              }
+            }
+            Object.assign(w.el.style, {
+              left: l + 'px',
+              top: t + 'px',
+              width: newW + 'px',
+              height: newH + 'px',
+            });
+            return;
+          }
           if (d.includes('e')) ww = Math.max(320, r.w + dx);
           if (d.includes('s')) hh = Math.max(200, r.h + dy);
           if (d.includes('w')) {
@@ -192,11 +273,13 @@ function toggleMax(w) {
     } else {
       const s = w.el.style;
       w.rect = { left: s.left, top: s.top, width: s.width, height: s.height };
+      let rect = { left: 0, top: 28, width: innerWidth, height: innerHeight - 28 };
+      if (w.aspect) rect = aspectFitRect(w.aspect, rect, WIN_TB_H, 1);
       Object.assign(s, {
-        left: '0px',
-        top: '28px',
-        width: innerWidth + 'px',
-        height: innerHeight - 28 + 'px',
+        left: rect.left + 'px',
+        top: rect.top + 'px',
+        width: rect.width + 'px',
+        height: rect.height + 'px',
       });
       w.max = true;
     }
@@ -310,8 +393,27 @@ addEventListener('resize', () =>
   wins.forEach((w) => {
     const s = w.el.style;
     if (w.max) {
-      s.width = innerWidth + 'px';
-      s.height = innerHeight - 28 + 'px';
+      let rect = { left: 0, top: 28, width: innerWidth, height: innerHeight - 28 };
+      if (w.aspect) rect = aspectFitRect(w.aspect, rect, WIN_TB_H, 1);
+      Object.assign(s, {
+        left: rect.left + 'px',
+        top: rect.top + 'px',
+        width: rect.width + 'px',
+        height: rect.height + 'px',
+      });
+    } else if (w.aspect) {
+      const maxH = Math.max(WIN_TB_H + 1, innerHeight - 28);
+      let ww = Math.min(w.el.offsetWidth, Math.max(1, innerWidth));
+      let hh = ww / w.aspect + WIN_TB_H;
+      if (hh > maxH) {
+        hh = maxH;
+        ww = Math.max(1, (hh - WIN_TB_H) * w.aspect);
+        hh = ww / w.aspect + WIN_TB_H;
+      }
+      s.width = ww + 'px';
+      s.height = hh + 'px';
+      s.left = clamp(w.el.offsetLeft, 80 - ww, innerWidth - 80) + 'px';
+      s.top = clamp(w.el.offsetTop, 28, innerHeight - 40) + 'px';
     } else {
       s.width = Math.min(w.el.offsetWidth, Math.max(1, innerWidth)) + 'px';
       s.height = Math.min(w.el.offsetHeight, Math.max(1, innerHeight - 28)) + 'px';
