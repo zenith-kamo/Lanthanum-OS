@@ -105,17 +105,22 @@ function openApp(id, opt) {
   };
   w.el.addEventListener('pointerdown', () => focus(w), true);
   tb.onpointerdown = (e) => {
-    if (e.button !== 0 || e.target.closest('.tl')) return;
+    if (e.button !== 0 || e.target.closest('.tl') || e.isPrimary === false) return;
     const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
     if (w.max && !touch) return;
-    tb.setPointerCapture(e.pointerId);
+    /* iOS Safari では setPointerCapture が効かないことがあるため、
+       window の capture フェーズでも pointermove / pointerup を受け取る */
+    const pointerId = e.pointerId;
+    capturePointer(tb, pointerId);
     const startX = e.clientX, startY = e.clientY;
     const ox = e.clientX - w.el.offsetLeft,
       oy = e.clientY - w.el.offsetTop;
     let moved = false, snapPreview = null;
-    tb.onpointermove = (m) => {
+    const onMove = (m) => {
+      if (m.pointerId !== pointerId) return;
       if (!moved && Math.hypot(m.clientX - startX, m.clientY - startY) < (touch ? 10 : 3)) return;
       moved = true;
+      if (m.cancelable) m.preventDefault();
       lastTitleTap = 0;
       if (w.max) return;
       w.el.style.left = m.clientX - ox + 'px';
@@ -127,9 +132,9 @@ function openApp(id, opt) {
       showSnapPreview(snapPreview);
     };
     const finishDrag = (m, commit) => {
-      tb.onpointermove = null;
-      tb.onpointerup = null;
-      tb.onpointercancel = null;
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onCancel, true);
       tb.onlostpointercapture = null;
       clearSnapPreview();
       if (commit && touch && !moved) {
@@ -142,15 +147,28 @@ function openApp(id, opt) {
       }
       if (commit && moved && snapPreview) snapWindow(w, snapPreview);
     };
-    tb.onpointerup = (m) => finishDrag(m, true);
-    tb.onpointercancel = tb.onlostpointercapture = (m) => finishDrag(m, false);
+    const onUp = (m) => {
+      if (m.pointerId !== pointerId) return;
+      finishDrag(m, true);
+    };
+    const onCancel = (m) => {
+      if (m.pointerId !== pointerId) return;
+      finishDrag(m, false);
+    };
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
+    tb.onlostpointercapture = (m) => {
+      if (m.pointerId === pointerId) finishDrag(m, false);
+    };
   };
   w.el.querySelectorAll('.rz').forEach(
     (h) =>
       (h.onpointerdown = (e) => {
-        if (e.button !== 0 || w.max) return;
+        if (e.button !== 0 || w.max || e.isPrimary === false) return;
         e.stopPropagation();
-        h.setPointerCapture(e.pointerId);
+        const pointerId = e.pointerId;
+        capturePointer(h, pointerId);
         const d = h.dataset.d,
           r = {
             x: e.clientX,
@@ -161,7 +179,8 @@ function openApp(id, opt) {
             h: w.el.offsetHeight,
           };
         const tbH = Math.round(tb.getBoundingClientRect().height) || WIN_TB_H;
-        h.onpointermove = (m) => {
+        const onMove = (m) => {
+          if (m.pointerId !== pointerId) return;
           let { l, t, w: ww, h: hh } = r;
           const dx = m.clientX - r.x,
             dy = m.clientY - r.y;
@@ -226,10 +245,24 @@ function openApp(id, opt) {
             height: hh + 'px',
           });
         };
-        const finishResize = () => {
-          h.onpointermove = h.onpointerup = h.onpointercancel = h.onlostpointercapture = null;
+        const finishResize = (m) => {
+          window.removeEventListener('pointermove', onMove, true);
+          window.removeEventListener('pointerup', onUp, true);
+          window.removeEventListener('pointercancel', onCancel, true);
+          h.onlostpointercapture = null;
         };
-        h.onpointerup = h.onpointercancel = h.onlostpointercapture = finishResize;
+        const onUp = (m) => {
+          if (m.pointerId === pointerId) finishResize(m);
+        };
+        const onCancel = (m) => {
+          if (m.pointerId === pointerId) finishResize(m);
+        };
+        window.addEventListener('pointermove', onMove, true);
+        window.addEventListener('pointerup', onUp, true);
+        window.addEventListener('pointercancel', onCancel, true);
+        h.onlostpointercapture = (m) => {
+          if (m.pointerId === pointerId) finishResize(m);
+        };
       }),
   );
   /* render() が後始末用の関数を返した場合はウィンドウを閉じるときに呼ぶ。

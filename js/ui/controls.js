@@ -25,7 +25,7 @@ function Toggle(on, cb) {
     k.classList.remove('glass');
   };
   t.onpointerdown = (e) => {
-    t.setPointerCapture(e.pointerId);
+    capturePointer(t, e.pointerId);
     t.classList.add('dn');
     k.classList.add('glass');
     moved = false;
@@ -62,7 +62,7 @@ function Slider(min, max, val, cb) {
     k.classList.remove('glass');
   };
   s.onpointerdown = (e) => {
-    s.setPointerCapture(e.pointerId);
+    capturePointer(s, e.pointerId);
     s.classList.add('dn');
     k.classList.add('glass');
     at(e);
@@ -175,7 +175,7 @@ function SegmentedControl(items, value, cb) {
   });
   s.onpointerdown = (e) => {
     if (e.button !== 0) return;
-    s.setPointerCapture(e.pointerId);
+    capturePointer(s, e.pointerId);
     drag = { id: e.pointerId };
     s.classList.add('dn');
     move(e);

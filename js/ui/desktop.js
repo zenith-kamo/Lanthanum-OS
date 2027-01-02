@@ -68,7 +68,7 @@ function renderIcons() {
       if (e.button) return;
       clearSel();
       i.classList.add('sel');
-      i.setPointerCapture(e.pointerId);
+      capturePointer(i, e.pointerId);
       const sx = e.clientX,
         sy = e.clientY,
         ox = i.offsetLeft,

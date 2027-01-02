@@ -38,7 +38,7 @@ function setupDockVisibility() {
     }
   });
   edge.onpointerdown = e => {
-    edge.setPointerCapture(e.pointerId);
+    capturePointer(edge, e.pointerId);
     if (e.pointerType === 'mouse') revealDock();
   };
   edge.onpointermove = e => {
@@ -56,7 +56,7 @@ function setupDockVisibility() {
   });
   dock.addEventListener('pointerdown', e => {
     dockGesture = { id: e.pointerId, y: e.clientY, x: e.clientX };
-    if (e.target === dock) dock.setPointerCapture(e.pointerId);
+    if (e.target === dock) capturePointer(dock, e.pointerId);
   }, true);
   const finishGesture = e => {
     if (!dockGesture || dockGesture.id !== e.pointerId) return;
@@ -119,7 +119,7 @@ function renderDock() {
 function bindDockDrag(dock, item) {
   item.onpointerdown = (e) => {
     if (e.button !== 0 || dock.querySelectorAll('.di').length < 2) return;
-    item.setPointerCapture(e.pointerId);
+    capturePointer(item, e.pointerId);
     dockDrag = {
       dock,
       item,
