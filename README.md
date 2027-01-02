@@ -1,5 +1,7 @@
 # Lanthanum OS
 
+[![Certified AI Slop Pro Max](https://narusenia.github.io/ai-slop-badge/badges/ai-slop-deluxe.svg)](https://narusenia.github.io/ai-slop-badge/)
+
 Lanthanum OSは、macOS風のブラウザ上デスクトップOS (WebOS) です。
 
 ## 構成
