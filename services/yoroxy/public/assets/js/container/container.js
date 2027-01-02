@@ -82,6 +82,10 @@
   var HORIZON_PREFERENCES_KEY = 'lanthanum:horizon:preferences';
   var isLanthanumInterface =
     new URL(global.location.href).searchParams.get('lanthanum') === '1';
+  /* ?bare=1 (used by the virtual phone app): no browser interface frame;
+   * the tab pages fill the whole window, so only the page itself shows. */
+  var isBareView =
+    new URL(global.location.href).searchParams.get('bare') === '1';
   var DEFAULT_HORIZON_PREFERENCES = {
     bookmarksBar: false,
     homepage: 'newtab',
@@ -132,6 +136,10 @@
     defaultZoom: function () { return horizonPreferences.defaultZoom; }
   });
   var uiFrame = $('ui');
+  if (isBareView) {
+    uiFrame.hidden = true;
+    uiFrame.style.display = 'none';
+  }
 
   /* Find in page (container/tab-find.js): the search runs here,
    * over the tab's documents directly; the interface holds the
@@ -1718,8 +1726,9 @@
     uiDocumentReplaced();
   });
 
-  /* Only now, with the listener in place (see container.html). */
-  loadUi();
+  /* Only now, with the listener in place (see container.html). The bare
+   * view has no interface document to load. */
+  if (!isBareView) loadUi();
 
   /* ------------------------------------------------------------ settings */
 
@@ -2390,19 +2399,33 @@
     return { kind: 'internal', name: 'newtab' };
   }
 
+  function fullWindowGeometry() {
+    return {
+      content: { x: 0, y: 0, w: global.innerWidth || 0, h: global.innerHeight || 0 },
+      modal: false
+    };
+  }
   /* If the interface never reports geometry (it failed to load), start with
    * the content area filling the window rather than staying blank; a later
    * real report still repositions everything. */
-  var geometryTimer = setTimeout(function () {
-    if (!firstGeometry) return;
-    applyGeometry({
-      content: { x: 0, y: 0, w: global.innerWidth || 0, h: global.innerHeight || 0 },
-      modal: false
+  var geometryTimer = null;
+  if (isBareView) {
+    /* No interface frame: the tab pages fill the whole window and follow
+     * its size when the surrounding window is resized. */
+    applyGeometry(fullWindowGeometry());
+    global.addEventListener('resize', function () {
+      applyGeometry(fullWindowGeometry());
     });
-    /* Start-up is over either way: do not leave the prewarm waiting on an
-     * interface announcement or geometry report that never came. */
     maybePrewarmController(true);
-  }, GEOMETRY_FALLBACK_MS);
+  } else {
+    geometryTimer = setTimeout(function () {
+      if (!firstGeometry) return;
+      applyGeometry(fullWindowGeometry());
+      /* Start-up is over either way: do not leave the prewarm waiting on an
+       * interface announcement or geometry report that never came. */
+      maybePrewarmController(true);
+    }, GEOMETRY_FALLBACK_MS);
+  }
   /* A stored settings value that could not be read: defaults are in
    * use and the stored value is untouched until the next save.
    * Say so once, with the way to inspect it. */
@@ -2474,7 +2497,8 @@
     }
   });
 
-  new Promise(function (resolve) { firstGeometry = resolve; }).then(function () {
+  (isBareView ? Promise.resolve() :
+    new Promise(function (resolve) { firstGeometry = resolve; })).then(function () {
     clearTimeout(geometryTimer);
     var target = initialTarget();
     if (target.kind === 'internal' && target.name === 'newtab') {
@@ -2498,6 +2522,6 @@
       }
     }
     tabs.createTab({ target: target, active: true, origin: 'user' });
-    if (target.kind === 'internal') focusAddress();
+    if (target.kind === 'internal' && !isBareView) focusAddress();
   });
 })(window);

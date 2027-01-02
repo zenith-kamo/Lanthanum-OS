@@ -11,8 +11,10 @@ registerApp({
   name: '仮想スマホ',
   icon: 'phone',
   color: ['#64d2ff', '#0a84ff'],
-  w: 480,
-  h: 900,
+  /* Appetize renders the pixel9pro at 349x740 CSS px: the window is that
+   * content size plus the 38px title bar. */
+  w: 349,
+  h: 778,
   desk: true,
   render(body) {
     const root = el('section', 'browser-app phone-app');
@@ -52,8 +54,10 @@ registerApp({
       } catch (error) {
         engine = '';
       }
+      /* bare=1 hides the browser interface so only the phone shows. */
       return instance.replace(/\/+$/, '') + '/container.html?lanthanum=1&goto=' +
-        encodeURIComponent(PHONE_APP_URL) + (engine ? '&engine=' + engine : '');
+        encodeURIComponent(PHONE_APP_URL) + '&bare=1' +
+        (engine ? '&engine=' + engine : '');
     };
     const connect = async (candidates) => {
       const seq = ++connectSeq;
